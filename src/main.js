@@ -12,6 +12,7 @@ app.setName('Glide');
 if (WIN) app.setAppUserModelId('local.glide.browser');
 if (process.env.GLIDE_TEST && !app.isPackaged) process.on('uncaughtException', e => { console.log('THREW', e.stack); process.exit(1); });
 if (process.env.GLIDE_TEST && !process.env.GLIDE_HEAR) app.commandLine.appendSwitch('mute-audio'); // tests stay silent
+if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-fake-device-for-media-stream'); // and never touch a real microphone or camera
 // Present as the Chromium version we really are, without app tokens that make sites serve broken pages.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
