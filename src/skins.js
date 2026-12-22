@@ -40,10 +40,12 @@ const OWN = `(()=>{for(const q of ['#b_content','body']){const e=document.queryS
 function dress(wc, now) {
   const own = dress.own ||= {}; let key = null, want = '', turn = 0, sets = 0;
   const put = async (known) => {
-    const { look, dark } = now(), s = look !== 'Original' && skinFor(wc.getURL()), me = ++turn; let css = '';
+    const { look, dark } = now(), s = look === 'Brave' && skinFor(wc.getURL()), me = ++turn; let css = '';
     if (s) { if (s.noDark && !known) { const o = await wc.executeJavaScript(OWN).catch(() => null); if (me !== turn || o === null) return; own[s.name] = o; } if (s.noDark && known && own[s.name] === undefined) return; css = cssFor(s, dark, s.noDark && own[s.name]); }
     if (css === want) return; want = css; const mine = ++sets, old = key; key = null; if (css) { const k = await wc.insertCSS(css, { cssOrigin: 'user' }).catch(() => null); if (mine === sets) key = k; else if (k) wc.removeInsertedCSS(k).catch(() => {}); } if (old) wc.removeInsertedCSS(old).catch(() => {});
   };
   wc.on('did-navigate', () => { key = null; want = ''; sets++; put(true); }); wc.on('dom-ready', () => put()); return () => { if (!wc.isDestroyed() && wc.getURL()) put(); };
 }
-module.exports = { skinFor, cssFor, dress, names: ['Original', 'Brave'] };
+// Every kind of result page (web, pictures, news, answers), for the Glide look.
+const siteOf = url => { let u; try { u = new URL(url); } catch { return null; } const h = u.hostname, p = u.pathname; if (u.protocol !== 'https:') return null; return /^www\.google\.[a-z.]{2,6}$/.test(h) && p === '/search' ? 'google' : /^(www|cn)\.bing\.com$/.test(h) && /^\/(search|copilotsearch|(images|videos|news|shop)\/search)$/.test(p) ? 'bing' : /^(www\.|noai\.|start\.)?duckduckgo\.com$/.test(h) && u.searchParams.has('q') ? 'duckduckgo' : h === 'search.brave.com' && /^\/(search|images|news|videos|ask)$/.test(p) ? 'brave' : null; };
+module.exports = { skinFor, siteOf, cssFor, dress, names: ['Glide', 'Brave', 'Original'] };

@@ -33,6 +33,7 @@ jobs:
           node test/all.mjs core core2 foot away || ok=1
           node test/all.mjs ov priv pill || ok=1
           node test/all.mjs themes || ok=1
+          node test/all.mjs glass glass2 skins || ok=1
           node test/all.mjs ai ai2 || ok=1
           node test/all.mjs drag drag2 scroll nap accounts || ok=1
           node test/all.mjs sounds focus snip playing || ok=1

@@ -146,7 +146,7 @@
     B.moved = (x, y, dx, dy) => { gx += clamp(dx, -40, 40) * .0004; gy -= clamp(dy, -40, 40) * .0004; };
     B.tapped = (x, y) => { shake = 1; let k = 0; for (const f of F) { if (f.z > 2 || k++ > 34) continue; const a = R() * 6.28, v = 50 + R() * 230; f.x = (x + Math.cos(a) * 8) / B.W; f.y = (y + Math.sin(a) * 8) / B.H; f.vx = Math.cos(a) * v; f.vy = Math.sin(a) * v - 60; f.age = 1; } };
     return { ...B.api, tone: () => day ? 'light' : 'dark', frame(t, dt) {
-      B.step(t, dt); load(kind); const p = P[kind]?.tex && P[kind], to = B.dark ? 0 : 1; lit = lit < 0 ? to : lit + (to - lit) * Math.min(1, dt * 3);
+      B.step(t, dt); load(kind); const p = P[kind]?.tex && P[kind], to = day || !B.dark ? 1 : 0; lit = lit < 0 ? to : lit + (to - lit) * Math.min(1, dt * 3);
       if (p) { shown += (1 - shown) * Math.min(1, dt * 4.5); if (shown > .996) shown = 1; }
       shake *= Math.exp(-dt * 1.5); gx *= Math.exp(-dt * 3.4); gy *= Math.exp(-dt * 3.4); gx = clamp(gx, -.012, .012); gy = clamp(gy, -.012, .012);
       if (!p) { gl.clearColor(...(day ? [.93, .89, .91] : [.085, .07, .09]), 1); G.to(null); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0); return; }

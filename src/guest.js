@@ -1,6 +1,6 @@
 'use strict';
-// Runs isolated inside each page. Only job: notice sideways two-finger swipes the page itself doesn't use.
-const { ipcRenderer } = require('electron');
+// Runs isolated inside each page. Two jobs: notice sideways two-finger swipes the page itself doesn't use, and let the theme show through.
+const { ipcRenderer, webFrame } = require('electron');
 let sum = 0, timer = null, blocked = false;
 const canScroll = (el, dx) => {
   for (; el && el.nodeType === 1; el = el.parentElement || el.getRootNode()?.host) {
@@ -20,3 +20,152 @@ window.addEventListener('wheel', e => {
   sum += e.deltaX;
   ipcRenderer.sendToHost('swipe', sum);
 }, { passive: true });
+
+/* ---- glass: the theme from the new tab page showing through a page ----
+   Two uses. On search pages everything becomes glass in Glide's colours. On other sites (off until somebody turns it on) only plain backgrounds
+   let the theme through. Either way every surface is looked at first, by what it looks like and not by name, so pictures, videos, coloured parts
+   and writing areas stay as they are. Nothing on a page is moved or removed, and nothing here is visible to the page's own scripts except marks. */
+(() => {
+  if (!/^https?:$/.test(location.protocol)) return;
+  let S = ipcRenderer.sendSync('glass', location.href); // null when this page stays as it is
+  let sheet = null, eye = null, raf = 0, pale = null, base = null, told = false, deck = 0, rest = []; const wait = new Set(), solid = new WeakSet(), tinted = new WeakSet(), carded = new WeakSet();
+  const SITES = {
+    google: { card: '#m-x-content,#rso .MjjYud,#rso>div:not(:has(.MjjYud)),#rhs .kp-wholepage,#rhs>div>div:not(:has(.kp-wholepage)),#bres>div', ai: '#m-x-content', link: 'a:has(h3)', title: '#rso h3', box: '.RNNXgb', gap: '.MjjYud{margin-bottom:12px!important}#appbar,#fbar,#footcnt>div>div{border-color:var(--gl-line)!important}' },
+    bing: { card: '#b_topw>li,#b_results>li:not(.b_pag):not(.b_msg),#b_context>li', ai: 'li:has(#copans_container)', link: 'h2 a', title: '.b_algo h2 a', box: '.b_searchboxForm', gap: '#b_results>li{margin-bottom:12px!important}#b_header{border-color:transparent!important}' },
+    duckduckgo: { card: '[data-testid=mainline] ol>li:not(:empty),[data-testid=sidebar] .react-module>div', ai: 'li:has([data-testid^=duckassist],a[href*="assist"])', link: '[data-testid=result-title-a]', title: '[data-testid=result-title-a]', box: '[data-testid=search-form-input-wrapper]', gap: '[data-testid=mainline] ol>li{margin-bottom:12px!important}' },
+    brave: { card: '#llm-snippet,#mixed-main>.snippet,#mixed-top>.snippet:not(#llm-snippet),.serp-columns-side>*,#sidebar>*', ai: '#llm-snippet', link: 'a:has(.title)', title: '.title.search-snippet-title', box: '#searchform', gap: '#mixed-main>.snippet{margin-bottom:12px!important}#site-header,#nav-tabs{border-color:transparent!important}' },
+  };
+  const css = () => {
+    const search = S.mode === 'search', d = S.dark, h = S.h, c = S.c, at = (l, k, a = 1) => `oklch(${l} ${(k * c).toFixed(3)} ${h} / ${a})`, site = SITES[S.site], V = !search ? '' : (d
+      ? { ink: at(.97, .01), ink2: at(.84, .02), ink3: at(.72, .025), link: at(.87, .1), seen: 'oklch(.8 .08 310)', card: at(.2, .03, .42), chip: 'rgb(255 255 255/.11)', chip2: 'rgb(255 255 255/.2)', pop: at(.24, .03, .93), line: 'rgb(255 255 255/.13)', spot: 'rgb(255 255 255/.13)', acc: at(.8, .13), own: at(.8, .13, .24), on: '#14121a' }
+      : { ink: at(.22, .03), ink2: at(.4, .035), ink3: at(.5, .035), link: at(.42, .15), seen: 'oklch(.45 .13 310)', card: 'rgb(255 255 255/.62)', chip: 'rgb(0 0 0/.065)', chip2: 'rgb(0 0 0/.12)', pop: 'rgb(255 255 255/.95)', line: 'rgb(0 0 0/.09)', spot: 'rgb(255 255 255/.75)', acc: at(.56, .16), own: at(.62, .15, .17), on: '#fff' });
+    const vars = search ? Object.entries(V).map(([k, v]) => `--gl-${k}:${v}`).join(';') : `--gl-pa:${S.panels}%`;
+    const shared = `:root{${vars}}[data-gl~=m],[data-gl~=m]::before,[data-gl~=m]::after{transition:none!important}[data-gl~=bn]::before,[data-gl~=an]::after{background:none!important}html,body{background-color:transparent!important}[data-gl~=clear]{background-color:transparent!important}[data-gl~=nograd]{background-image:none!important}`;
+    if (!search) return shared + `html,body{background-image:none!important}[data-gl~=panel]{background-color:color-mix(in srgb,var(--gl-o) var(--gl-pa),transparent)!important}[data-gl~=bar]{background-color:color-mix(in srgb,var(--gl-o) 86%,transparent)!important;backdrop-filter:blur(18px) saturate(1.3)}`;
+    return shared + `
+      body{color:var(--gl-ink)!important;-webkit-font-smoothing:antialiased}
+      [data-gl~=soft]{background-color:var(--gl-chip)!important}[data-gl~=chip]{background-color:var(--gl-chip)!important;transition:background-color .2s!important}[data-gl~=chip]:hover,[data-gl~=hov]:hover{background-color:var(--gl-chip2)!important}[data-gl~=hov]:not(:hover){background-color:transparent!important}
+      [data-gl~=pop]{background-color:var(--gl-pop)!important;border-color:var(--gl-line)!important}[data-gl~=bar]{background-color:color-mix(in srgb,var(--gl-pop) 80%,transparent)!important;backdrop-filter:blur(22px) saturate(1.4)}
+      [data-gl~=bc]::before,[data-gl~=ac]::after{background:var(--gl-chip)!important}[data-gl~=be]::before,[data-gl~=ae]::after{background:var(--gl-ink)!important}[data-gl~=edge]{border-color:var(--gl-ink)!important}[data-gl~=glyph]{background-color:var(--gl-ink2)!important}[data-gl~=line]{border-color:var(--gl-line)!important}[data-gl~=flat]{box-shadow:none!important}
+      [data-gl~=ink]{color:var(--gl-ink)!important}[data-gl~=ink2]{color:var(--gl-ink2)!important}[data-gl~=link]{color:var(--gl-link)!important}[data-gl~=hue]{color:oklch(from var(--gl-o) ${d ? 'max(l,.78)' : 'min(l,.5)'} c h)!important}
+      [data-gl~=fill]{fill:var(--gl-ink2)!important}[data-gl~=stroke]{stroke:var(--gl-ink2)!important}[data-gl~=mark]{background-color:var(--gl-own)!important;border-radius:5px}
+      ::placeholder{color:var(--gl-ink3)!important}input,textarea{caret-color:var(--gl-acc)!important}::selection{background:var(--gl-own)}
+      html{scrollbar-color:var(--gl-chip2) transparent}
+      ${site.box}{background:var(--gl-card)!important;border:0!important;border-radius:20px!important;box-shadow:inset 0 0 0 1px var(--gl-line)!important;transition:box-shadow .25s!important}${site.box}:focus-within{box-shadow:inset 0 0 0 1.5px var(--gl-acc),0 8px 30px rgb(0 0 0/.16)!important}
+      ${site.title}{font-size:20px!important;line-height:27px!important;font-weight:600!important;letter-spacing:-.012em!important;color:var(--gl-link)!important;text-decoration:none!important}${site.title.split(',').map(x => 'a:visited ' + x + ',' + x + ':visited').join()}{color:var(--gl-seen)!important}
+      [data-glc]{position:relative;box-sizing:border-box!important;margin-left:-20px!important;margin-right:-20px!important;width:calc(100% + 40px)!important;max-width:none!important;padding:16px 20px!important;border:0!important;border-radius:20px!important;
+        background:radial-gradient(440px circle at var(--gl-x,-600px) var(--gl-y,-600px),var(--gl-spot),transparent 70%),var(--gl-card)!important;box-shadow:inset 0 0 0 1px var(--gl-line),0 8px 28px rgb(0 0 0/.09)!important;
+        transform:perspective(1100px) rotateX(var(--gl-rx,0deg)) rotateY(var(--gl-ry,0deg));transition:transform .5s cubic-bezier(.2,1.3,.4,1),box-shadow .3s!important}
+      [data-glc]:is(:hover,:focus-within){z-index:4;box-shadow:inset 0 0 0 1px var(--gl-line),0 16px 44px rgb(0 0 0/.18)!important}
+      [data-glc~=in]{animation:gl-in .55s calc(var(--gl-i)*50ms) cubic-bezier(.2,.9,.3,1) backwards}@keyframes gl-in{from{opacity:0;transform:translateY(22px) scale(.985)}}
+      [data-glc~=sel]{box-shadow:inset 0 0 0 2px var(--gl-acc),0 16px 44px rgb(0 0 0/.2)!important}
+      @property --gl-a{syntax:'<angle>';inherits:false;initial-value:120deg}
+      [data-glc~=ai]::before{content:''!important;position:absolute!important;inset:0!important;width:auto!important;height:auto!important;padding:1.6px;border-radius:inherit;pointer-events:none;background:conic-gradient(from var(--gl-a),${[0, 70, 150, 230, 310, 360].map((k, i) => `oklch(${d ? .82 : .66} ${.13 * Math.max(c, .4)} ${(h + (i % 5) * 34) % 360})`).join()});mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.85}
+      [data-glc~=ai]:hover::before{animation:gl-turn 7s linear infinite}@keyframes gl-turn{to{--gl-a:480deg}}
+      ${site.gap}
+      ${S.calm ? '[data-glc]{transform:none!important;animation:none!important;transition:none!important}[data-glc~=ai]:hover::before{animation:none}' : ''}`;
+  };
+
+  /* ---- looking at colours ---- */
+  const rgba = s => { // [r, g, b, a] from whatever way the browser writes it down
+    if (!s || s === 'none' || s === 'transparent') return [0, 0, 0, 0]; const n = (s.replace(/display-p3|a98-rgb|rec2020/, '').match(/-?\d*\.?\d+(e-?\d+)?/g) || []).map(Number); if (s.startsWith('rgb')) return [n[0], n[1], n[2], n[3] ?? 1];
+    if (s.startsWith('color')) return [n[0] * 255, n[1] * 255, n[2] * 255, n[3] ?? 1]; const ok = s.startsWith('ok'), l = n[0] * (ok ? 255 : 2.55), k = (/lch/.test(s) ? n[1] : Math.hypot(n[1], n[2])) * (ok ? 400 : 1.2); return [l, l, Math.max(0, l - k), n[3] ?? 1]; };
+  const lum = c => .3 * c[0] + .59 * c[1] + .11 * c[2], sat = c => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
+  const SKIP = /^(SCRIPT|STYLE|LINK|META|NOSCRIPT|TEMPLATE|IMG|VIDEO|CANVAS|IFRAME|PICTURE|SOURCE|OBJECT|EMBED|BR|HEAD|TITLE|OPTION)$/i;
+  const worded = e => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) return true; for (const n of e.childNodes) if (n.nodeType === 3 && /\S/.test(n.data)) return true; return false; };
+
+  // What the page is painted on: its own background, or else whatever covers most of the window.
+  function ground() {
+    for (const e of [document.body, document.documentElement]) { const c = e && rgba(getComputedStyle(e).backgroundColor); if (c && c[3] > .5) return c; }
+    const n = {}; let best = null; for (const x of [.08, .3, .5, .7, .92]) for (const y of [.15, .5, .85]) for (const e of document.elementsFromPoint(innerWidth * x, innerHeight * y)) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > .5 && !SKIP.test(e.tagName)) { const k = c.join(); n[k] = (n[k] || 0) + 1; if (!best || n[k] > n[best.join()]) best = c; break; } }
+    return best || (getComputedStyle(document.documentElement).colorScheme.startsWith('dark') ? [28, 28, 30, 1] : [255, 255, 255, 1]);
+  }
+  const floats = e => { for (let p = e.offsetParent, i = 0; p && p !== document.body && i < 5; p = p.offsetParent, i++) if (p.hasAttribute('data-glc')) return false; else if (/fixed|sticky/.test(getComputedStyle(p).position) || getComputedStyle(p).position === 'absolute' && p.offsetHeight < innerHeight * .5) return true; return false; };
+  // Decides what one element is. Only reads; the marks are put on afterwards, all at once.
+  function judge(e) {
+    const s = getComputedStyle(e), svg = e.ownerSVGElement || /^svg$/i.test(e.tagName), out = []; let orig = ''; const dim = c => pale ? lum(c) : 255 - lum(c); // 255 is the page's own background side, 0 its text side
+    if (svg) { if (S.mode === 'search' && !solid.has(e.parentElement)) { const f = rgba(s.fill), k = rgba(s.stroke); if (f[3] > .1 && sat(f) < 50 && dim(f) < 150 && s.fill !== 'rgb(0, 0, 0)' || s.fill === 'rgb(0, 0, 0)' && (/^svg$/i.test(e.tagName) || e.hasAttribute('fill'))) out.push('fill'); if (k[3] > .1 && sat(k) < 50 && dim(k) < 150) out.push('stroke'); } else if (solid.has(e.parentElement)) solid.add(e); return [e, out, orig]; }
+    const inside = solid.has(e.parentElement); if (inside) solid.add(e); const mine = S.mode === 'search' && (e.hasAttribute('data-glc') || e.matches(SITES[S.site].box)), boxed = !mine && S.mode === 'search' && e.closest(SITES[S.site].box); // already dressed by us: what it looks like now says nothing
+    const bg = mine ? [0, 0, 0, 0] : rgba(s.backgroundColor), img = mine ? 'none' : s.backgroundImage, L = dim(bg), r = bg[3] > .03 || img !== 'none' ? e.getBoundingClientRect() : null, W = innerWidth, H = innerHeight, away = /absolute|fixed|sticky/.test(s.position), root = e === document.body || e === document.documentElement; let own = false;
+    if (img.includes('url(') && r && (r.width > 90 && r.height > 50 || !r.width) && !root) own = true;
+    if (S.mode === 'web') {
+      if (bg[3] > .03 && !own && !inside && !root) { const near = Math.abs(lum(bg) - lum(base)) < 46 && sat(bg) < 60 && Math.abs(sat(bg) - sat(base)) < 45, full = r.width >= W * .84 && (r.height >= H * .55 || s.position === 'static' || s.position === 'relative'), field = /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.tagName) || e.isContentEditable;
+        if (near && field) out.push('panel'); else if (near && away && s.position !== 'absolute' || near && away && +s.zIndex > 0) { out.push('bar'); orig = s.backgroundColor; } else if (near && full) out.push('clear'); else if (near) out.push('panel'); else if (r.width * r.height > 2500 || !r.width) own = true; if (out[0] === 'panel') orig = s.backgroundColor; }
+      if (own) solid.add(e); if (img.includes('gradient') && !img.includes('url(') && !inside && r && r.width >= W * .84 && r.height > H * .5) { const l = (img.match(/(rgba?|oklch|color)\([^)]*\)/g) || []).map(rgba); if (l.length && l.every(c => c[3] < .05 || Math.abs(lum(c) - lum(base)) < 60 && sat(c) < 60)) out.push('nograd'); }
+      return [e, out, orig];
+    }
+    if (boxed) { if (bg[3] > .03) out.push('clear'); } else if (bg[3] > .03 && !inside && !own) {
+      const plain = sat(bg) < 62 && L > 196; if (plain) { const small = r.width && r.height <= 66 && r.width < 420, wide = r.width >= W * .84;
+        if (/^(mark|em|span|b|strong)$/i.test(e.tagName) && sat(bg) > 18 && worded(e)) out.push('mark'); else if (away && (wide && r.height < 240 && r.height > 0) && s.position !== 'absolute') out.push('bar'); else if (away && !(wide && r.height > H * .7) && (!r.width || r.width >= 90 && r.height >= 44) || r.width > 280 && r.height >= 56 && r.width < W * .8 && parseFloat(s.borderTopLeftRadius) > 11 && floats(e)) out.push('pop');
+        else if (small && (L < 253 || parseFloat(s.borderTopLeftRadius) > 7 && (s.borderTopWidth !== '0px' || s.boxShadow !== 'none'))) out.push('chip'); else if (L >= 251 || wide) out.push('clear'); else out.push('soft'); }
+      else if (sat(bg) < 46 && L < 100 && r.width <= 34 && r.height <= 34 && (s.maskImage !== 'none' || s.webkitMaskImage !== 'none')) out.push('glyph'); else if (bg[3] > .3 && (sat(bg) >= 62 || L < 110)) own = true; else if (bg[3] > .3) out.push('soft');
+    }
+    if (img.includes('gradient') && !img.includes('url(') && !inside && (img.match(/(rgba?|oklch|color)\([^)]*\)/g) || []).map(rgba).some(c => dim(c) > 235 && sat(c) < 40 && c[3] > .3)) out.push('nograd');
+    if (/^(mark|em|span|b|strong)$/i.test(e.tagName) && img.includes('gradient') && (img.match(/(rgba?|oklch|color)\([^)]*\)/g) || []).map(rgba).some(c => c[3] > .3 && dim(c) > 190 && sat(c) < 90)) { out.push('mark'); if (!out.includes('nograd')) out.push('nograd'); }
+    tinted.delete(e); if (out.includes('soft')) { let p = e.parentElement; for (let i = 0; i < 9 && p && !tinted.has(p); i++) p = p.parentElement; if (p && tinted.has(p)) out[out.indexOf('soft')] = 'clear'; else tinted.add(e); } // one tint is enough, stacked ones turn muddy
+    if (own) solid.add(e); if (inside || own) return [e, out, orig];
+    for (const k of ['before', 'after']) { const q = getComputedStyle(e, '::' + k); if (q.content === 'none' || q.content === 'normal') continue; const c = rgba(q.backgroundColor), g = (q.backgroundImage.match(/(rgba?|oklch|color)\([^)]*\)/g) || []).map(rgba); const under = (() => { let p = e; for (let i = 0; i < 9 && p; i++, p = p.parentElement) if (tinted.has(p)) return true; return false; })(); if (q.backgroundImage.includes('conic-gradient') || g.some(x => x[3] > .3 && dim(x) > 225 && sat(x) < 62) || c[3] > .1 && dim(c) >= 251) out.push(k[0] + 'n'); else if (c[3] > .1 && sat(c) < 62 && dim(c) > 196) out.push(k[0] + (under ? 'n' : 'c')); else if (c[3] > .3 && sat(c) < 46 && dim(c) < 100 && Math.min(parseFloat(q.height) || 99, parseFloat(q.width) || 99) < 5) out.push(k[0] + 'e'); }
+    if (!mine && (s.borderTopWidth !== '0px' || s.borderBottomWidth !== '0px' || s.borderLeftWidth !== '0px')) { const b = rgba(s.borderBottomWidth !== '0px' ? s.borderBottomColor : s.borderTopWidth !== '0px' ? s.borderTopColor : s.borderLeftColor); if (b[3] > .02 && sat(b) < 50) out.push(dim(b) > 90 ? 'line' : 'edge'); }
+    if (worded(e)) { const c = rgba(s.color), t = dim(c); if (c[3] > .1) { if (sat(c) < 58) { if (t < 100) out.push('ink'); else if (t < 190) out.push('ink2'); } else if (pale ? c[2] > c[0] + 40 && c[2] >= c[1] : c[2] > c[0] + 25 && c[2] >= c[1]) out.push('link'); else { out.push('hue'); orig = s.color; } } }
+    return [e, out, orig];
+  }
+  const mark = l => { for (const [e, out, orig] of l) { const v = out.join(' '); if (v) { if (e.getAttribute('data-gl') !== v) e.setAttribute('data-gl', v); if (orig) e.style.setProperty('--gl-o', orig); } } };
+  function flush() {
+    raf = 0; if (!S || !document.body) return; if (!base) { if (document.body.childElementCount === 0) return; base = ground(); pale = lum(base) > 128; put(); } // measured first: after put() the page has no background of its own to look at
+    const all = new Set(rest); rest = []; for (const e of wait) { wait.delete(e); if (!e.isConnected) continue; if (!SKIP.test(e.tagName)) all.add(e); if (e.childElementCount) for (const k of e.querySelectorAll('*')) if (!SKIP.test(k.tagName)) all.add(k); if (all.size > 5000) break; }
+    let l = [...all]; if (S.mode === 'web' && l.length > 800) { rest = l.slice(700); l = l.slice(0, 700); } const again = l.filter(e => e.hasAttribute('data-gl')); for (const e of again) e.setAttribute('data-gl', 'm'); for (const e of l) solid.delete(e); const seen = l.map(judge); if (again.length) { const redo = new Set(again); mark(seen.map(([e, out, o]) => [e, redo.has(e) ? [...out, 'm'] : out, o])); void document.body.offsetHeight; } mark(seen); for (const e of again) if (e.getAttribute('data-gl') === 'm') e.removeAttribute('data-gl'); if (S.mode === 'search') deal(); if (wait.size || rest.length) raf = requestAnimationFrame(flush);
+    if (!told) { told = true; hello(); }
+  }
+  const later = () => { raf ||= requestAnimationFrame(flush); };
+  const hello = () => { ipcRenderer.sendToHost('glass', { mode: S.mode, site: S.site || '', pale, base: base.slice(0, 3).map(Math.round) }); ipcRenderer.send('glass-base', S.mode === 'search' ? (S.dark ? [26, 24, 32] : [244, 241, 244]) : base.slice(0, 3).map(Math.round)); };
+  function put() { const old = sheet; sheet = webFrame.insertCSS(css(), { cssOrigin: 'user' }); if (old) webFrame.removeInsertedCSS(old); }
+
+  /* ---- search results as cards ---- */
+  function deal() {
+    const site = SITES[S.site]; for (const e of document.querySelectorAll('[data-glc]')) if (!e.getAttribute('data-glc').includes('ai') && e.matches(site.ai)) e.setAttribute('data-glc', ('ai ' + e.getAttribute('data-glc')).trim()); // answers often arrive late
+    for (const e of document.querySelectorAll(site.card)) { if (carded.has(e) || e.parentElement?.closest('[data-glc]')) continue; const r = e.getBoundingClientRect(); if (r.height < 26 || r.width < 120) continue; carded.add(e); const ai = e.matches(site.ai) || /^\s*(AI Overview|Search Assist|Copilot (Answer|Search))/.test(e.textContent.slice(0, 80)); e.style.setProperty('--gl-i', Math.min(12, deck++)); e.setAttribute('data-glc', (ai ? 'ai ' : '') + 'in'); setTimeout(() => e.isConnected && e.setAttribute('data-glc', e.getAttribute('data-glc').replace(' in', '').replace(/^in$/, '')), 1400); }
+  }
+  const linkOf = c => { const a = c?.querySelector(SITES[S.site].link); return a && /^https?:/.test(a.href) ? a.href : ''; };
+  const go = (how, c) => { const u = linkOf(c); if (u) ipcRenderer.sendToHost('glass-open', how, u); };
+  let bar = null, hot = null, sel = null, ptr = null, pf = 0;
+  function tools(c) { // peek, side by side, new tab: floats on the corner of the card you point at
+    if (!bar) {
+      const host = document.createElement('div'), root = host.attachShadow({ mode: 'closed' }), sh = new CSSStyleSheet(); sh.replaceSync(`:host{all:initial;position:absolute!important;z-index:2147483000;transition:opacity .16s,transform .45s cubic-bezier(.2,1.5,.4,1)}:host([off]){opacity:0;pointer-events:none;transform:translateY(7px) scale(.94)}div{display:flex;gap:2px;padding:3px;border-radius:13px;background:var(--p);box-shadow:0 0 0 1px var(--l),0 10px 26px rgb(0 0 0/.24);backdrop-filter:blur(20px)}button{all:unset;display:flex;align-items:center;gap:6px;height:27px;padding:0 10px 0 8px;border-radius:10px;font:560 12px system-ui;color:var(--i);cursor:pointer;transition:background .15s}button:hover{background:var(--h)}button:active{transform:scale(.95)}button:focus-visible{outline:2px solid var(--a)}svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}`); root.adoptedStyleSheets = [sh];
+      const box = document.createElement('div'), svg = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); for (const p of d) { const x = document.createElementNS('http://www.w3.org/2000/svg', 'path'); x.setAttribute('d', p); s.append(x); } return s; };
+      for (const [how, name, d] of [['peek', 'Peek', ['M2.1 12.3a1 1 0 0 1 0-.6 10.8 10.8 0 0 1 19.8 0 1 1 0 0 1 0 .6 10.8 10.8 0 0 1-19.8 0', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6']], ['split', 'Side by side', ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2', 'M12 3v18']], ['background', 'New tab', ['M5 12h14', 'M12 5v14']]]) { const b = document.createElement('button'); b.append(svg(d), name); b.addEventListener('click', ev => { if (ev.isTrusted) { ev.stopPropagation(); go(how, hot); } }); box.append(b); }
+      root.append(box); bar = host; document.documentElement.append(host);
+    }
+    if (!c || !linkOf(c)) { bar.setAttribute('off', ''); return; } for (const [k, v] of [['--p', 'pop'], ['--l', 'line'], ['--i', 'ink'], ['--h', 'chip2'], ['--a', 'acc']]) bar.style.setProperty(k, `var(--gl-${v})`);
+    const r = c.getBoundingClientRect(); bar.style.top = r.top + scrollY - 17 + 'px'; bar.style.left = r.right + scrollX - 270 + 'px'; bar.removeAttribute('off');
+  }
+  const still = c => { for (const k of ['--gl-x', '--gl-y', '--gl-rx', '--gl-ry']) c.style.removeProperty(k); };
+  function point() {
+    pf = 0; if (!S || !ptr) return; const e = ptr; ipcRenderer.sendToHost('glass-move', e.clientX / innerWidth, e.clientY / innerHeight); if (S.mode !== 'search' || e.onBar) return;
+    const c = e.target.closest?.('[data-glc]'); if (c !== hot) { if (hot) still(hot); hot = c; tools(c); } if (!c) return; const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; c.style.setProperty('--gl-x', x + 'px'); c.style.setProperty('--gl-y', y + 'px');
+    if (r.height < 300 && !S.calm) { c.style.setProperty('--gl-ry', ((x / r.width - .5) * 2.2).toFixed(2) + 'deg'); c.style.setProperty('--gl-rx', ((.5 - y / r.height) * 1.8).toFixed(2) + 'deg'); }
+  }
+  addEventListener('pointermove', e => { ptr = { clientX: e.clientX, clientY: e.clientY, target: e.target, onBar: !!bar && e.composedPath().includes(bar) }; // the path is gone once the event is over
+    if (S) pf ||= requestAnimationFrame(point); }, { passive: true, capture: true });
+  document.addEventListener('pointerleave', () => { if (hot) { still(hot); hot = null; tools(null); } if (S) ipcRenderer.sendToHost('glass-move', -1, -1); });
+  addEventListener('pointerdown', e => { if (S && e.isTrusted && !e.target.closest?.('a,button,input,textarea,select,[role=button],[contenteditable],video')) ipcRenderer.sendToHost('glass-tap', e.clientX / innerWidth, e.clientY / innerHeight); }, { passive: true, capture: true });
+  // Something light that only shows while you point at it would hide light words, so it is caught when you do.
+  addEventListener('pointerover', e => { if (S?.mode !== 'search') return; requestAnimationFrame(() => { let k = e.target; for (let i = 0; i < 5 && k?.nodeType === 1; i++, k = k.parentElement) { if (/pop|bar|chip|soft|clear|hov|mark/.test(k.getAttribute('data-gl') || '') || solid.has(k) || k.hasAttribute('data-glc')) continue; const c = rgba(getComputedStyle(k).backgroundColor); if (c[3] > .3 && sat(c) < 62 && (pale ? lum(c) : 255 - lum(c)) > 196) k.setAttribute('data-gl', ((k.getAttribute('data-gl') || '') + ' hov').trim()); } }); }, { passive: true, capture: true });
+  // J and K walk through the results, Enter opens, P peeks, S puts it side by side.
+  addEventListener('keydown', e => {
+    if (S?.mode !== 'search' || !e.isTrusted || e.metaKey || e.ctrlKey || e.altKey) return; const a = e.composedPath()[0]; if (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; const k = e.key.toLowerCase(), list = [...document.querySelectorAll('[data-glc]')].filter(linkOf);
+    if (k === 'j' || k === 'k') { const i = list.indexOf(sel), n = list[Math.max(0, Math.min(list.length - 1, i < 0 ? 0 : i + (k === 'j' ? 1 : -1)))]; if (!n) return; sel?.setAttribute('data-glc', sel.getAttribute('data-glc').replace(/ ?sel/, '')); sel = n; n.setAttribute('data-glc', (n.getAttribute('data-glc') + ' sel').trim()); n.scrollIntoView({ block: 'center', behavior: S.calm ? 'instant' : 'smooth' }); }
+    else if (sel?.isConnected && k === 'p') go('peek', sel); else if (sel?.isConnected && k === 's') go('split', sel); else if (sel?.isConnected && k === 'enter' && a === document.body) go('here', sel); else return; e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  addEventListener('scroll', () => { if (S) ipcRenderer.sendToHost('glass-scroll', scrollY); }, { passive: true });
+
+  function begin() {
+    told = false; const root = document.documentElement; if (document.body) wait.add(document.body);
+    eye = new MutationObserver(l => { for (const m of l) { if (m.type === 'attributes') { if (m.target !== document.body && m.target !== root && wait.size < 600) wait.add(m.target); } else for (const n of m.addedNodes) if (n.nodeType === 1 && n !== bar) wait.add(n); } if (wait.size) later(); });
+    eye.observe(root || document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-expanded', 'aria-selected', 'hidden'] }); later();
+  }
+  function end() { eye?.disconnect(); eye = null; if (sheet) webFrame.removeInsertedCSS(sheet); sheet = null; wait.clear(); rest = []; for (const e of document.querySelectorAll('[data-gl]')) { e.removeAttribute('data-gl'); solid.delete(e); } for (const e of document.querySelectorAll('[data-glc]')) { e.removeAttribute('data-glc'); carded.delete(e); still(e); } bar?.remove(); bar = hot = sel = null; base = pale = null; deck = 0; ipcRenderer.sendToHost('glass', null); ipcRenderer.send('glass-base', null); }
+  if (S) begin(); else ipcRenderer.sendToHost('glass', null);
+  const fresh = () => { const was = S; S = ipcRenderer.sendSync('glass', location.href); if (was && (!S || S.mode !== was.mode || S.site !== was.site)) end(); if (!S) return; if (!eye) begin(); else { put(); if (base) hello(); } };
+  ipcRenderer.on('glass', fresh); addEventListener('load', () => { if (S && document.body) { later(); setTimeout(() => { if (S) { wait.add(document.body); later(); } }, 1200); } });
+  let here = location.href; setInterval(() => { if (location.href !== here) { here = location.href; fresh(); } }, 1000); // sites that change address without loading a page
+})();

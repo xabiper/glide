@@ -20,7 +20,7 @@ const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still 
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts');
-const { dress } = require('./skins');
+const { dress, siteOf } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
 const DATA = app.getPath('userData');
 const F = n => path.join(DATA, n);
@@ -39,7 +39,7 @@ const guests = new Map();   // guest webContents id -> shell webContents id
 const lastInput = new Map();
 const blockedCount = new Map();
 let perms = readJSON('permissions.json', {});
-let settings = { adblock: true, look: 'Brave', allowSites: [] };
+let settings = { adblock: true, look: 'Glide', allowSites: [] };
 let pendingUrls = [];
 
 const isWeb = u => /^https?:/i.test(u);
@@ -317,9 +317,23 @@ handle('load', s => {
 handle('save', (s, state) => { if (!s.isPrivate) writeJSON('state.json', state); });
 handle('saveHistory', (s, h) => { if (!s.isPrivate) writeJSON('history.json', h); });
 handle('settings', (s, v) => {
-  settings.adblock = !!v.adblock; settings.keys = !!v.keys; const was = settings.look; settings.look = v.look === 'Original' ? 'Original' : 'Brave'; if (was !== settings.look) dressAll(); settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
+  settings.adblock = !!v.adblock; settings.keys = !!v.keys; const was = settings.look; settings.look = ['Original', 'Brave'].includes(v.look) ? v.look : 'Glide'; if (was !== settings.look) { dressAll(); glassAll(); } settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
   if (['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
 });
+// The theme showing through pages: which pages, and how. Pages ask as they start, so there is no flash of the old look.
+const glassInfo = (wc, url) => {
+  const s = shellFor(wc.id), k = s?.skin; if (!k) return null; const site = siteOf(url); if (site) return settings.look === 'Glide' ? { mode: 'search', site, dark: k.dark, h: k.h, c: k.c, calm: k.calm } : null;
+  if (!k.bg) return null; let u; try { u = new URL(url); } catch { return null; } return !/^https?:$/.test(u.protocol) || WORK.test(u.hostname) || signIn(url) || k.off.includes(u.host) ? null : { mode: 'web', panels: k.panels, calm: k.calm };
+};
+const glassAll = s => { for (const [id, sid] of guests) if (!s || sid === s.win.webContents.id) webContents.fromId(id)?.send('glass'); };
+ipcMain.on('glass', (e, url) => { e.returnValue = guests.has(e.sender.id) && e.senderFrame === e.sender.mainFrame ? glassInfo(e.sender, String(url)) : null; });
+ipcMain.on('glass-base', (e, c) => { if (guests.has(e.sender.id) && e.senderFrame === e.sender.mainFrame) e.sender.glassBase = Array.isArray(c) && c.length === 3 && c.every(v => v >= 0 && v <= 255) ? c : null; });
+handle('skin', (s, v) => { s.skin = { dark: !!v.dark, h: +v.h || 0, c: v.c === undefined ? 1 : +v.c || 0, calm: !!v.calm, bg: !!v.bg, panels: Math.max(20, Math.min(100, +v.panels || 80)), off: Array.isArray(v.off) ? v.off.map(String) : [] }; glassAll(s); });
+// A picture of a see-through page has holes in it. Fill them with the page's colour, so its words stay readable.
+const picture = async (wc, r) => {
+  const i = r ? await wc.capturePage(r) : await wc.capturePage(), c = wc.glassBase; if (!c || i.isEmpty()) return i; const { width, height } = i.getSize(), k = Math.max(1, ...i.getScaleFactors()), b = i.toBitmap({ scaleFactor: k }), w = Math.round(width * k); if (b.length < w * 4) return i;
+  for (let o = 0; o < b.length; o += 4) { const a = 255 - b[o + 3]; if (a) { b[o] += c[2] * a / 255; b[o + 1] += c[1] * a / 255; b[o + 2] += c[0] * a / 255; b[o + 3] = 255; } } return nativeImage.createFromBitmap(b, { width: w, height: b.length / 4 / w, scaleFactor: k });
+};
 handle('suggest', async (s, q) => {
   if (s.isPrivate) return [];
   try {
@@ -329,13 +343,13 @@ handle('suggest', async (s, q) => {
 });
 handle('capture', async (s, id, width = 640) => {
   const wc = guestOf(s, id); if (!wc) return null;
-  try { const img = await wc.capturePage(); return img.isEmpty() ? null : 'data:image/jpeg;base64,' + img.resize({ width, quality: 'good' }).toJPEG(78).toString('base64'); } catch { return null; }
+  try { const img = await picture(wc); return img.isEmpty() ? null : 'data:image/jpeg;base64,' + img.resize({ width, quality: 'good' }).toJPEG(78).toString('base64'); } catch { return null; }
 });
 // Three representative colours (top left, bottom left, right) so the window can match the page.
 handle('colours', async (s, id, r) => {
   const wc = guestOf(s, id); if (!wc) return null;
   const video = Array.isArray(r) && r.every(Number.isFinite) && r[2] > 40 && r[3] > 40;
-  const img = await (video ? wc.capturePage({ x: Math.round(r[0]), y: Math.round(r[1]), width: Math.round(r[2]), height: Math.round(r[3]) }) : wc.capturePage()).catch(() => null); if (!img || img.isEmpty()) return null;
+  const img = await picture(wc, video && { x: Math.round(r[0]), y: Math.round(r[1]), width: Math.round(r[2]), height: Math.round(r[3]) }).catch(() => null); if (!img || img.isEmpty()) return null;
   const small = img.resize({ width: 24, height: 15, quality: 'good' }), { width: w, height: hh } = small.getSize(), b = small.toBitmap(), sums = [0, 1, 2].map(() => [0, 0, 0, 0]); let vivid = 0;
   for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
     const o = (y * w + x) * 4, c = [b[o + 2], b[o + 1], b[o]], ch = Math.max(...c) - Math.min(...c), k = 1 + ch * ch / 60, z = sums[x > w * .6 ? 2 : y < hh / 2 ? 0 : 1];
@@ -348,7 +362,7 @@ handle('colours', async (s, id, r) => {
 const copyPicture = img => process.env.GLIDE_TEST && !process.env.CI && !process.env.CLIP ? null : clipboard.write([new ClipboardItem({ 'image/png': new Blob([img.toPNG()], { type: 'image/png' }) })]);
 handle('snap', async (s, id) => {
   const wc = guestOf(s, id); if (!wc) return null;
-  const img = await wc.capturePage(); if (img.isEmpty()) return null;
+  const img = await picture(wc); if (img.isEmpty()) return null;
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const file = path.join(process.env.GLIDE_DOWNLOADS || app.getPath('downloads'), `Glide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} at ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`);
   fs.writeFileSync(file, img.toPNG()); await copyPicture(img);
@@ -363,7 +377,7 @@ handle('busy', async (s, id) => {
   return Promise.race([Promise.all(all.map(f => f.executeJavaScript(MIDDLE).catch(() => false))).then(l => l.some(Boolean)), new Promise(r => setTimeout(r, 1500, true))]); // no answer: better safe
 });
 // Snip: the page as it looks now, and keeping what was cut out of it.
-handle('grab', async (s, id) => { const wc = guestOf(s, id); if (!wc) return null; const i = await wc.capturePage(); return i.isEmpty() ? null : i.toDataURL(); });
+handle('grab', async (s, id) => { const wc = guestOf(s, id); if (!wc) return null; const i = await picture(wc); return i.isEmpty() ? null : i.toDataURL(); });
 handle('keep', async (s, data, save) => {
   const img = nativeImage.createFromDataURL(String(data)); if (img.isEmpty()) return null; await copyPicture(img); let file = '';
   if (save) { const d = new Date(), p = n => String(n).padStart(2, '0'); file = path.join(process.env.GLIDE_DOWNLOADS || app.getPath('downloads'), `Glide snip ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} at ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`); fs.writeFileSync(file, img.toPNG()); }
@@ -398,7 +412,7 @@ const mainShell = () => [...shells.values()].find(s => !s.isPrivate && !s.win.is
 assistant.start({
   send: m => mainShell()?.win.webContents.send('ev', m),
   ui: (name, args) => new Promise(res => { const s = mainShell(); if (!s) return res({ error: 'Glide has no window open.' }); const id = ++uiSeq, t = setTimeout(() => { uiCalls.delete(id); res({ error: 'Glide did not answer.' }); }, 20000); uiCalls.set(id, r => { clearTimeout(t); uiCalls.delete(id); res(r); }); s.win.webContents.send('ev', { type: 'assist-call', id, name, args }); }),
-  page: id => { const s = mainShell(); return s && guestOf(s, id); },
+  picture, page: id => { const s = mainShell(); return s && guestOf(s, id); },
 });
 const ASSIST = {
   info: () => assistant.info(), send: o => assistant.send(o), stop: () => assistant.stop(), answer: a => assistant.answer(a.id, a.ok, a.always), reset: () => assistant.reset(), memory: m => assistant.setMemory(m),
