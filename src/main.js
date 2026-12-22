@@ -168,16 +168,19 @@ function wheelKeys(wc, find) {
   });
 }
 
-// Keyboard sounds inside pages. Our window is only told that something was typed (and whether it was space, enter or delete), never which key.
-// Only while a text box is in use, so games and shortcuts stay quiet.
-const TEXTBOX = `(()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return !!a&&(a.isContentEditable||a.tagName==='TEXTAREA'||a.tagName==='INPUT'&&!/^(range|checkbox|radio|button|submit|file|color)$/.test(a.type)||document.designMode==='on'||a.getAttribute?.('role')==='textbox')})()`;
+// Keyboard sounds inside pages. Each key has its own sound, so our window hears which key it was, plays it and forgets it. In password boxes it only
+// hears that some key was pressed. Nothing is stored or sent anywhere. Only while a text box is in use, so games and shortcuts stay quiet.
+const SOUNDS_FOR = /^(Key|Digit|Numpad|Arrow|Shift)|^(Space|Enter|Backspace|Tab|CapsLock|Delete)$/;
+const TEXTBOX = `(()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return a?.type==='password'?2:!!a&&(a.isContentEditable||a.tagName==='TEXTAREA'||a.tagName==='INPUT'&&!/^(range|checkbox|radio|button|submit|file|color)$/.test(a.type)||document.designMode==='on'||a.getAttribute?.('role')==='textbox')})()`;
 const updated = process.argv.includes('--updated');
 const dressers = new Map(), dressAll = () => { for (const f of dressers.values()) f(); }; nativeTheme.on('updated', dressAll);
 function keySounds(wc, find) {
-  let was = false, asked = 0; wc.on('before-input-event', (_e, i) => {
-    if (!settings.keys || i.isAutoRepeat || i.meta || i.control || !/^key(Down|Up)$/.test(i.type)) return; const k = i.key === 'Enter' ? 'enter' : i.code === 'Space' ? 'space' : i.key === 'Backspace' ? 'back' : i.key?.length === 1 ? 'key' : null; if (!k) return;
-    const say = y => { const s = y && find(); if (s && !s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'key', k, up: i.type === 'keyUp' }); }; if (Date.now() - asked < 700) return say(was); // just looked
-    const f = wc.focusedFrame || wc.mainFrame; let done = false; const end = y => { if (done) return; done = true; say(y); }; setTimeout(() => end(was), 60); f.executeJavaScript(TEXTBOX).then(y => { was = !!y; asked = Date.now(); end(was); }, () => end(was));
+  // Looked up on every press, never remembered, so moving into a password box counts from its first key. No answer in time: some key, unnamed.
+  let typing = false; const downs = new Map(), where = () => new Promise(done => { setTimeout(() => done(typing && 2), 60); (wc.focusedFrame || wc.mainFrame).executeJavaScript(TEXTBOX).then(y => { typing = !!y; done(y); }, () => done(typing && 2)); });
+  wc.on('before-input-event', async (_e, i) => {
+    if (!settings.keys || i.isAutoRepeat || i.meta || i.control || !/^key(Down|Up)$/.test(i.type)) return; if (!SOUNDS_FOR.test(i.code) && i.key?.length !== 1) return;
+    const up = i.type === 'keyUp'; let y; if (up) { y = await downs.get(i.code); downs.delete(i.code); } else { const w = where(); downs.set(i.code, w); y = await w; } // letting go follows what the press was
+    const s = y && find(); if (s && !s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'key', code: y === 2 ? '' : i.code, up });
   });
 }
 
@@ -306,7 +309,7 @@ const handle = (name, fn) => ipcMain.handle(name, (e, ...a) => {
 const guestOf = (s, id) => { const wc = Number.isInteger(id) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; };
 
 // Pictures and sounds that come with Glide. The window can't fetch files itself, so it asks for them by name.
-handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|wav|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
+handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|wav|flac|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
 handle('load', s => {
   const urls = s.isPrivate ? [] : pendingUrls.splice(0);
   return { state: s.isPrivate ? null : readJSON('state.json', null), history: s.isPrivate ? [] : readJSON('history.json', []), user: os.userInfo().username, urls, version: app.getVersion(), chrome: process.versions.chrome };

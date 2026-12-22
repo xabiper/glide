@@ -1,24 +1,30 @@
-Sounds and pictures that come with Glide. Every one is CC0 (public domain), so no credit is required. Thank you anyway.
+Sounds and pictures that come with Glide.
 
-SOUNDS, from Freesound
-Creamy keyboard     Techrul                       "Typing on a rainy 75"  freesound.org/s/815614
-Thocky keyboard     aliyahb                       freesound.org/s/869165, freesound.org/s/869164
-Clicky keyboard     EricsSoundschmiede            freesound.org/s/382057
+KEYBOARDS
+Creamy, Thocky, Clicky, Tactile and Smooth
+    Keyboard sounds from Mechvibes (https://mechvibes.com)
+    Recorded by Hai Nguyen. Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+    Packs: EG Oreo, Topre Purple Hybrid, CherryMX Blue PBT, CherryMX Brown PBT, CherryMX Red ABS.
+    Changed for Glide: cut into a press and a release for each key, and evened out in loudness.
+
+Everything below is CC0 (public domain), so no credit is required. Thank you anyway.
+
+Old school          zrrion                        freesound.org/s/665075
 Typewriter          Nox_Sound                     freesound.org/s/550340
 Bubbles             olehenriksen                  freesound.org/s/771257
-Glass breaking      Kneeling                      freesound.org/s/448004
+
+OTHER SOUNDS, from Freesound
+Glass breaking      ToxicFilmzSRsounds            freesound.org/s/378568
 Burning             hnhnh                         freesound.org/s/244926
 Black hole          SlavicMagic                   freesound.org/s/446010
-Search swish        florianreichelt               freesound.org/s/683101
-Opening a page      yatoimtop                     freesound.org/s/346835
-New tab             NoisyRedFox                   freesound.org/s/868240
+Searching, opening  florianreichelt               freesound.org/s/683101
 Switching tabs      loganzsound                   freesound.org/s/874468
 Switches            Breviceps                     freesound.org/s/457037
-Snap and Snip       matthiastidlund               freesound.org/s/249750
-Focus timer done    FOSSarts                      freesound.org/s/762638
+Snap and Snip       D.jones                       freesound.org/s/521854
+Focus timer done    zambolino                     freesound.org/s/439235
 
-SOUNDS, from Kenney (kenney.nl, "Interface Sounds")
-Closing a tab, bookmark saved
+OTHER SOUNDS, from Kenney (kenney.nl, "Interface Sounds")
+New tab, closing a tab, bookmark saved
 
 PICTURES, from Wikimedia Commons
 Blossom, light      Amy Luo                       "Pale pink blossom (Unsplash)"

@@ -645,7 +645,7 @@ function fromMain(m) {
   if (m.type === 'open') { if (m.how === 'peek') return openPeek(m.url); if (m.how === 'split') { const n = openTab(m.url, { how: 'quiet', after: active() }); return splitWith(n); } if (t === peek && peek) return navigate(peek, m.url); return openTab(m.url, { how: m.how, after: t || null }); }
   if (m.type === 'assist') return Assist.on(m); if (m.type === 'notes') return Notes.on(m); if (m.type === 'assist-call') return Assist.call(m.name, m.args).then(r => glide.assist('reply', { id: m.id, r }));
   if (m.type === 'update') return Update.on(m); if (m.type === 'maximized') return document.body.classList.toggle('maxed', m.on);
-  if (m.type === 'wheel') return Wheel.open(m.x, m.y); if (m.type === 'key') return Sound.key(m.k, m.up);
+  if (m.type === 'wheel') return Wheel.open(m.x, m.y); if (m.type === 'key') return Sound.key(m.code, m.up);
   if (m.type === 'blocked' && t) { t.blocked = m.count; if (t === target()) paintBar(); }
   if (m.type === 'search') openTab(searchURL(m.text), { after: t }); if (m.type === 'permission') ask(m); if (m.type === 'download') onDownload(m); if (m.type === 'fullscreen') document.body.classList.toggle('fs', m.on);
   if (m.type === 'popup-blocked') toast(`Pop-up blocked`, { ic: 'shield-check', action: ['Open', () => openTab(m.url)] });

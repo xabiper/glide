@@ -6,7 +6,7 @@ Glide has no accounts, no ads and no tracking. The people who make Glide don't r
 
 Your tabs, spaces, bookmarks, history, settings, notes, assistant chats and cookies are kept on your computer. Glide also keeps the address, name and picture of the Google accounts you sign in to, so it can list them. It never saves passwords.
 
-Keyboard sounds never record what you type. The part that plays them only learns that a key was pressed, and whether it was space, enter or delete.
+Keyboard sounds never record what you type. Every key has its own sound, so the part that plays them hears which key it was, plays the sound and forgets it. In password boxes it only hears that a key was pressed. Nothing is saved, and nothing leaves your computer.
 
 Private windows don't save history, and their cookies are removed when you close them.
 

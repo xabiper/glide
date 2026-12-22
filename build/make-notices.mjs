@@ -21,7 +21,7 @@ fs.writeFileSync(path.join(root, 'THIRD-PARTY-NOTICES.txt'), [
   'Glide is made with the open source software below. Glide itself is under the MIT licence (see LICENSE).',
   'Chromium, which comes with Electron, has its own list: LICENSES.chromium.html, inside the installed app.',
   'More about what is inside ONNX Runtime: https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt',
-  'The sounds and photos are CC0. Who made them is in ui/media/CREDITS.txt.',
+  'Keyboard sounds from Mechvibes (https://mechvibes.com), by Hai Nguyen, under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: cut into presses and releases, and evened out. The other sounds and the photos are CC0. Who made each one is in ui/media/CREDITS.txt.',
   'The speech model (Whisper base by OpenAI, Apache-2.0) is not included. Glide downloads it the first time Notes has to listen.',
   ...[...groups].map(([text, titles]) => `${line}\n${titles.join('\n')}\n${line}\n\n${text}`),
 ].join('\n\n') + '\n');
