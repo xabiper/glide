@@ -1,6 +1,6 @@
 'use strict';
 // Glide: main process. Owns windows, sessions, downloads, permissions, ad blocking and the menu.
-const { app, BrowserWindow, ipcMain, Menu, session, shell, clipboard, nativeTheme, systemPreferences, webContents, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, shell, clipboard, nativeTheme, systemPreferences, webContents, screen, nativeImage, Notification, ClipboardItem } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -167,11 +167,23 @@ function wheelKeys(wc, find) {
   });
 }
 
+// Keyboard sounds inside pages. Our window is only told that something was typed (and whether it was space, enter or delete), never which key.
+// Only while a text box is in use, so games and shortcuts stay quiet.
+const TEXTBOX = `(()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return !!a&&(a.isContentEditable||a.tagName==='TEXTAREA'||a.tagName==='INPUT'&&!/^(range|checkbox|radio|button|submit|file|color)$/.test(a.type)||document.designMode==='on'||a.getAttribute?.('role')==='textbox')})()`;
+function keySounds(wc, find) {
+  let was = false, asked = 0; wc.on('before-input-event', (_e, i) => {
+    if (!settings.keys || i.isAutoRepeat || i.meta || i.control || !/^key(Down|Up)$/.test(i.type)) return; const k = i.key === 'Enter' ? 'enter' : i.code === 'Space' ? 'space' : i.key === 'Backspace' ? 'back' : i.key?.length === 1 ? 'key' : null; if (!k) return;
+    const say = y => { const s = y && find(); if (s && !s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'key', k, up: i.type === 'keyUp' }); }; if (Date.now() - asked < 700) return say(was); // just looked
+    const f = wc.focusedFrame || wc.mainFrame; let done = false; const end = y => { if (done) return; done = true; say(y); }; setTimeout(() => end(was), 60); f.executeJavaScript(TEXTBOX).then(y => { was = !!y; asked = Date.now(); end(was); }, () => end(was));
+  });
+}
+
 function wirePage(wc, shellId) {
   if (!shells.get(shellId)?.isPrivate) accounts.watch(wc, a => tell(wc.id, { type: 'account', ...a }));
   const honest = (_e, url, _same, main) => { if (main === false) return; const on = signIn(url); if (on !== !!wc.honestUA) { wc.honestUA = on; wc.setUserAgent(on ? HONEST_UA : app.userAgentFallback); } };
   wc.on('will-navigate', e => honest(e, e.url)); wc.on('did-start-navigation', e => honest(e, e.url, e.isSameDocument, e.isMainFrame)); wc.on('will-redirect', e => honest(e, e.url, false, e.isMainFrame)); wc.on('did-redirect-navigation', e => honest(e, e.url, e.isSameDocument, e.isMainFrame));
   wheelKeys(wc, () => shells.get(shellId));
+  keySounds(wc, () => shells.get(shellId));
   guests.set(wc.id, shellId);
   lastInput.set(wc.id, 0);
   const id = wc.id;
@@ -297,7 +309,7 @@ handle('load', s => {
 handle('save', (s, state) => { if (!s.isPrivate) writeJSON('state.json', state); });
 handle('saveHistory', (s, h) => { if (!s.isPrivate) writeJSON('history.json', h); });
 handle('settings', (s, v) => {
-  settings.adblock = !!v.adblock; settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
+  settings.adblock = !!v.adblock; settings.keys = !!v.keys; settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
   if (['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
 });
 handle('suggest', async (s, q) => {
@@ -324,12 +336,14 @@ handle('colours', async (s, id, r) => {
   if (vivid / (w * hh) < (video ? 5 : 20)) return null; // plain grey or white page: keep the space's own colour
   return sums.map(z => [0, 1, 2].map(i => Math.round(z[i] / z[3] / 6) * 6));
 });
+// Tests on somebody's own computer leave their clipboard alone.
+const copyPicture = img => process.env.GLIDE_TEST && !process.env.CI && !process.env.CLIP ? null : clipboard.write([new ClipboardItem({ 'image/png': new Blob([img.toPNG()], { type: 'image/png' }) })]);
 handle('snap', async (s, id) => {
   const wc = guestOf(s, id); if (!wc) return null;
   const img = await wc.capturePage(); if (img.isEmpty()) return null;
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const file = path.join(process.env.GLIDE_DOWNLOADS || app.getPath('downloads'), `Glide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} at ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`);
-  fs.writeFileSync(file, img.toPNG()); clipboard.writeImage(img);
+  fs.writeFileSync(file, img.toPNG()); await copyPicture(img);
   return { file, thumb: 'data:image/jpeg;base64,' + img.resize({ width: 480 }).toJPEG(80).toString('base64') };
 });
 // Is somebody in the middle of something here? Then the page is never closed to save memory, because it would lose their place.
@@ -340,6 +354,14 @@ handle('busy', async (s, id) => {
   const all = wc.mainFrame.framesInSubtree; if (all.some(f => { try { return WORK.test(new URL(f.url).hostname); } catch { return false; } })) return true;
   return Promise.race([Promise.all(all.map(f => f.executeJavaScript(MIDDLE).catch(() => false))).then(l => l.some(Boolean)), new Promise(r => setTimeout(r, 1500, true))]); // no answer: better safe
 });
+// Snip: the page as it looks now, and keeping what was cut out of it.
+handle('grab', async (s, id) => { const wc = guestOf(s, id); if (!wc) return null; const i = await wc.capturePage(); return i.isEmpty() ? null : i.toDataURL(); });
+handle('keep', async (s, data, save) => {
+  const img = nativeImage.createFromDataURL(String(data)); if (img.isEmpty()) return null; await copyPicture(img); let file = '';
+  if (save) { const d = new Date(), p = n => String(n).padStart(2, '0'); file = path.join(process.env.GLIDE_DOWNLOADS || app.getPath('downloads'), `Glide snip ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} at ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`); fs.writeFileSync(file, img.toPNG()); }
+  return { file, thumb: 'data:image/jpeg;base64,' + img.resize({ width: 360 }).toJPEG(82).toString('base64') };
+});
+handle('notify', (s, title, body) => { if (!process.env.GLIDE_TEST && !s.win.isFocused() && Notification.isSupported()) new Notification({ title: String(title).slice(0, 120), body: String(body).slice(0, 200) }).show(); });
 handle('mem', (s, id) => {
   const wc = guestOf(s, id); if (!wc) return 0;
   const m = app.getAppMetrics().find(x => x.pid === wc.getOSProcessId());
@@ -410,9 +432,9 @@ function buildMenu() {
   const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   Menu.setApplicationMenu(Menu.buildFromTemplate(keys([
     { label: 'Glide', submenu: !MAC ? [c('Settings…', 'Cmd+,', 'settings'), { role: 'quit' }] : [{ role: 'about' }, c('Check for Updates…', undefined, 'check-update'), { type: 'separator' }, c('Settings…', 'Cmd+,', 'settings'), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
-    { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'New Private Window', accelerator: 'Cmd+Shift+N', click: () => createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Print…', 'Cmd+P', 'print')] },
+    { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'New Private Window', accelerator: 'Cmd+Shift+N', click: () => createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Snip Part of Page', 'Cmd+Alt+S', 'snip'), c('Print…', 'Cmd+P', 'print')] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, c('Copy Page Link', 'Cmd+Shift+C', 'copy-link'), c('Find on Page', 'Cmd+F', 'find'), c('Find Next', 'Cmd+G', 'find-next'), c('Find Previous', 'Cmd+Shift+G', 'find-prev')] },
-    { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Take Notes', 'Cmd+Shift+Y', 'notes'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
+    { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Take Notes', 'Cmd+Shift+Y', 'notes'), c('Focus Timer', 'Cmd+Shift+F', 'focus'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
     { label: 'History', submenu: [c('Back', 'Cmd+[', 'back'), c('Forward', 'Cmd+]', 'forward'), ...(MAC ? [] : [c('Back', 'Alt+Left', 'back'), c('Forward', 'Alt+Right', 'forward'), c('Reload', 'F5', 'reload')]), { type: 'separator' }, c('Library', 'Cmd+Y', 'library'), c('Downloads', 'Cmd+Shift+J', 'downloads')] },
     { label: 'Tabs', submenu: [c('Next Tab', 'Ctrl+Tab', 'next-tab'), c('Previous Tab', 'Ctrl+Shift+Tab', 'prev-tab'), { type: 'separator' }, c('Bookmark Page', 'Cmd+D', 'bookmark'), c('Pin or Unpin Tab', 'Cmd+Alt+P', 'pin'), c('Split View', 'Cmd+Shift+\\', 'split'), { type: 'separator' }, ...nums.map(n => hide(c('Tab ' + n, 'Cmd+' + n, 'tab-n', n))), ...nums.map(n => hide(c('Space ' + n, 'Ctrl+' + n, 'space-n', n)))] },
     ...(MAC ? [{ role: 'windowMenu' }] : []), // on Windows it would take Ctrl+W

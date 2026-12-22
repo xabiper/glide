@@ -6,6 +6,8 @@ Glide has no accounts, no ads and no tracking. The people who make Glide don't r
 
 Your tabs, spaces, bookmarks, history, settings, notes, assistant chats and cookies are kept on your computer. Glide also keeps the address, name and picture of the Google accounts you sign in to, so it can list them. It never saves passwords.
 
+Keyboard sounds never record what you type. The part that plays them only learns that a key was pressed, and whether it was space, enter or delete.
+
 Private windows don't save history, and their cookies are removed when you close them.
 
 ## What Glide sends, and to whom
@@ -15,6 +17,7 @@ Private windows don't save history, and their cookies are removed when you close
 | You open a website | What any browser sends | That website | |
 | You type in the address bar (not in private windows) | The words you type, to get search suggestions | DuckDuckGo, even if you search with another engine | Settings > Search suggestions |
 | You open a new tab | Requests for the small icons of your bookmarks and your Google picture | The websites they belong to | Remove the bookmark or account |
+| A video or song plays in another tab | A request for its cover picture | The website it comes from | |
 | Glide starts, then every 30 minutes | A request for the newest version number, and the download if there is one | GitHub | |
 | Glide starts, if its lists are over 3 days old | A request for the ad-block lists | GitHub | |
 | You use the assistant or Notes | What you write, files you add, and what it needs for the job, such as the text or a picture of a page, your tab names and addresses, or a video's words | Anthropic, through the Claude Code app and account on your computer | Don't use them. They do nothing until you ask |

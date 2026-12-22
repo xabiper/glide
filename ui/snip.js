@@ -1,0 +1,42 @@
+'use strict';
+/* Snip: freeze the page, drag around a part of it, draw on it, then copy it, save it or hand it to the assistant. */
+const Snip = (() => {
+  const INKS = ['#ff3b30', '#ffc400', '#1f8fff', '#ffffff', '#111111'], TOOLS = [['pen', 'pencil', 'Draw'], ['arrow', 'move-up-right', 'Arrow'], ['mark', 'highlighter', 'Highlight'], ['box', 'square', 'Box'], ['hide', 'grid-3x3', 'Blur something out']];
+  let on = null; const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+  async function open() {
+    if (on) return close(); const t = target(); if (!live(t) || t.errEl) return toast('Open a page first', { ic: 'crop' }); closeOverlays?.(); hidePop(); hover(null);
+    const src = await glide.grab(t.wcId); if (!src || on) return; const im = new Image(); im.src = src; try { await im.decode(); } catch { return; } if (t !== target() || !t.view) return;
+    const s = stage.getBoundingClientRect(), v = t.view.getBoundingClientRect(), root = h('div#snip'), hole = h('div.hole', { hidden: true }), size = h('small'), say = h('div.card.say', {}, icon('crop'), 'Drag around what you want to keep'); root.id = 'snip'; root.className = '';
+    Object.assign(root.style, { left: v.left - s.left + 'px', top: v.top - s.top + 'px', width: v.width + 'px', height: v.height + 'px' }); const pic = h('img', { src, alt: '', draggable: false }); hole.append(size); root.append(pic, h('div.shade'), hole, say); stage.append(root); on = { root, hole, im, W: v.width, H: v.height, k: im.naturalWidth / v.width, marks: [], tool: 'pen', ink: INKS[0] };
+    anim(root, [{ opacity: 0 }, { opacity: 1 }], 160); anim(say, [{ opacity: 0, transform: 'translate(-50%,20px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], 420, SPRING); root.tabIndex = -1; root.focus();
+    root.addEventListener('pointerdown', e => { if (e.button || on.cv && e.target.closest('canvas,.tools') || e.target.closest('button')) return; const r = root.getBoundingClientRect(), x0 = clamp(e.clientX - r.left, 0, on.W), y0 = clamp(e.clientY - r.top, 0, on.H); again(); let b = null;
+      drag(e, ev => { const x = clamp(ev.clientX - r.left, 0, on.W), y = clamp(ev.clientY - r.top, 0, on.H); b = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) }; hole.hidden = false; root.classList.add('cut'); say.hidden = true; Object.assign(hole.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' }); size.textContent = `${Math.round(b.w)} × ${Math.round(b.h)}`; }, () => { if (!on) return; if (!b || b.w < 12 || b.h < 12) return again(); Sound.ui('snap'); edit(b); }); });
+  }
+  function again() { if (!on) return; on.hole.hidden = true; on.root.classList.remove('cut', 'edit'); on.cv?.remove(); on.bar?.remove(); on.cv = on.bar = null; on.marks = []; }
+  function edit(b) {
+    const { root, k } = on, cv = h('canvas'); cv.width = Math.round(b.w * k); cv.height = Math.round(b.h * k); Object.assign(cv.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' }); on.cv = cv; on.b = b; root.classList.add('edit'); root.append(cv); draw();
+    cv.addEventListener('pointerdown', e => { if (e.button) return; const r = cv.getBoundingClientRect(), at = ev => [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k], m = { tool: on.tool, ink: on.ink, p: [at(e)] }; on.marks.push(m); drag(e, ev => { if (m.tool === 'pen' || m.tool === 'mark') m.p.push(at(ev)); else m.p[1] = at(ev); draw(); }, () => { if (!on) return; if (m.p.length < 2) { if (m.tool === 'pen') m.p.push([m.p[0][0] + .1, m.p[0][1]]); else on.marks.pop(); } draw(); }); });
+    const btn = (label, ic, f, c = '') => h('button' + c, { 'data-tip': label, 'aria-label': label, onclick: f }, icon(ic).firstChild), bar = on.bar = h('div.card.tools', {}, ...TOOLS.map(([id, ic, l]) => btn(l, ic, e => { on.tool = id; $$('.tl', bar).forEach(x => x.classList.toggle('on', x === e.currentTarget)); }, '.tl' + (id === on.tool ? '.on' : ''))), h('i.sep'),
+      ...INKS.map(c => h('button.ink' + (c === on.ink ? '.on' : ''), { style: { '--i': c }, 'aria-label': 'Colour ' + c, onclick: e => { on.ink = c; $$('.ink', bar).forEach(x => x.classList.toggle('on', x === e.currentTarget)); } })), h('i.sep'), btn('Undo', 'undo-2', undo), h('i.sep'), btn('Save to Downloads', 'download', () => keep(true)), !PRIVATE && btn('Give it to the assistant', 'sparkle', give), h('button.btn.pri', { onclick: () => keep(false) }, 'Copy'), btn('Close', 'x', close));
+    root.append(bar); const w = bar.offsetWidth, hh = bar.offsetHeight, below = b.y + b.h + 12 + hh < on.H; bar.style.left = clamp(b.x + b.w / 2 - w / 2, 8, Math.max(8, on.W - w - 8)) + 'px'; bar.style.top = (below ? b.y + b.h + 12 : b.y - hh - 12 > 8 ? b.y - hh - 12 : on.H - hh - 14) + 'px'; anim(bar, [{ opacity: 0, transform: `translateY(${below ? -10 : 10}px) scale(.96)` }, { opacity: 1, transform: 'none' }], 420, SPRING); root.focus();
+  }
+  function undo() { on?.marks.pop(); if (on?.cv) draw(); }
+  function draw() {
+    const { cv, im, k, b, marks } = on, c = cv.getContext('2d'), px = v => v * k; c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.drawImage(im, b.x * k, b.y * k, cv.width, cv.height, 0, 0, cv.width, cv.height);
+    for (const m of marks.filter(m => m.tool === 'hide' && m.p[1])) { const [x, y] = [Math.min(m.p[0][0], m.p[1][0]), Math.min(m.p[0][1], m.p[1][1])], w = Math.abs(m.p[1][0] - m.p[0][0]), hh = Math.abs(m.p[1][1] - m.p[0][1]); if (w < 2 || hh < 2) continue; const n = px(13), s = document.createElement('canvas'), sw = s.width = Math.max(1, Math.ceil(w / n)), sh = s.height = Math.max(1, Math.ceil(hh / n)); const q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(im, b.x * k + x, b.y * k + y, w, hh, 0, 0, sw, sh); c.imageSmoothingEnabled = false; c.drawImage(s, 0, 0, sw, sh, x, y, w, hh); c.imageSmoothingEnabled = true; }
+    c.lineCap = c.lineJoin = 'round';
+    for (const m of marks) {
+      if (m.tool === 'hide' || m.p.length < 2) continue; const p = m.p, z = p.at(-1); c.strokeStyle = c.fillStyle = m.ink; c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.beginPath();
+      if (m.tool === 'pen' || m.tool === 'mark') { if (m.tool === 'mark') { c.globalAlpha = .42; c.globalCompositeOperation = 'multiply'; c.lineWidth = px(17); } else c.lineWidth = px(3.6); c.moveTo(...p[0]); for (let i = 1; i < p.length - 1; i++) c.quadraticCurveTo(...p[i], ...mid(p[i], p[i + 1])); c.lineTo(...z); c.stroke(); }
+      if (m.tool === 'box') { c.lineWidth = px(3.6); c.roundRect(Math.min(p[0][0], z[0]), Math.min(p[0][1], z[1]), Math.abs(z[0] - p[0][0]), Math.abs(z[1] - p[0][1]), px(5)); c.stroke(); }
+      if (m.tool === 'arrow') { const a = Math.atan2(z[1] - p[0][1], z[0] - p[0][0]), L = Math.hypot(z[0] - p[0][0], z[1] - p[0][1]), q = Math.min(px(19), L * .5), tip = d => [z[0] - Math.cos(a + d) * q, z[1] - Math.sin(a + d) * q]; c.lineWidth = px(4.4); c.moveTo(...p[0]); c.lineTo(z[0] - Math.cos(a) * q * .6, z[1] - Math.sin(a) * q * .6); c.stroke(); c.beginPath(); c.moveTo(...z); c.lineTo(...tip(.46)); c.lineTo(...tip(-.46)); c.closePath(); c.lineWidth = px(2); c.stroke(); c.fill(); }
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+  async function keep(save) { if (!on?.cv) return; const r = await glide.keep(on.cv.toDataURL('image/png'), !!save); close(true); if (!r) return toast('That didn’t work. Try again.', { ic: 'triangle-alert' }); Sound.ui('mark'); toast(save ? 'Saved and copied' : 'Copied', { img: r.thumb, action: save ? ['Show', () => glide.reveal(r.file)] : undefined }); }
+  function give() { if (!on?.cv) return; on.cv.toBlob(b => { close(true); Assist.toggle(true); Assist.addFile(new File([b], 'Snip.png', { type: 'image/png' })); }, 'image/png'); }
+  function close(done) { const o = on; if (!o) return; on = null; const p = o.cv && done === true ? o.cv : null; if (p) anim(p, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.9)', opacity: 0 }], 240, 'ease-in'); anim(o.root, [{ opacity: 1 }, { opacity: 0 }], p ? 240 : 140, 'ease-in').onfinish = () => o.root.remove(); focusPage(); }
+  addEventListener('keydown', e => { if (!on) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); on.cv ? again() : close(); } if (e.key === 'Enter' && on.cv && e.target.tagName !== 'BUTTON') { e.preventDefault(); keep(false); } if ((e.key === 'z' || e.key === 'Z') && MOD(e)) { e.preventDefault(); undo(); } }, true);
+  return { open, close, get on() { return on; }, give, keep };
+})();

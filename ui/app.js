@@ -7,7 +7,7 @@ const SPACE_ICONS = 'house graduation-cap hammer gamepad-2 music heart star flam
 
 const DEFAULTS = () => ({
   v: 2, wall: true, cur: 'a', collapsed: false, sideW: 252, bookmarks: [], zaps: {}, dims: {}, downloads: [],
-  settings: { engine: 'Google', theme: 'system', adblock: true, allowSites: [], suggest: true, sleepMin: 30, calm: false, name: '', closeFx: 'Shatter', ambient: true, intro: true },
+  settings: { engine: 'Google', theme: 'system', adblock: true, allowSites: [], suggest: true, sleepMin: 30, calm: false, name: '', closeFx: 'Shatter', ambient: true, intro: true, sounds: true, soundVol: .6, keys: 'Off' },
   shortcuts: [['YouTube', 'https://www.youtube.com/'], ['Roblox Create', 'https://create.roblox.com/'], ['Google', 'https://www.google.com/'], ['GitHub', 'https://github.com/'], ['Wikipedia', 'https://en.wikipedia.org/']].map(([title, url]) => ({ title, url })),
   spaces: PRIVATE ? [{ id: 'a', name: 'Private', icon: 'eye-off', h: 280, tabs: [], active: null }]
     : [{ id: 'a', name: 'Home', icon: 'house', h: 232, tabs: [], active: null }, { id: 'b', name: 'School', icon: 'graduation-cap', h: 152, tabs: [], active: null }, { id: 'c', name: 'Builds', icon: 'hammer', h: 48, tabs: [], active: null }],
@@ -19,7 +19,7 @@ const packed = () => ({ ...S, downloads: downloads.filter(d => d.state !== 'acti
 const saveNow = () => { if (booted && !PRIVATE) glide.save(JSON.parse(JSON.stringify(packed()))); };
 const save = debounce(saveNow, 500), saveHist = debounce(() => !PRIVATE && glide.saveHistory(HIST), 1500);
 addEventListener('pagehide', saveNow);
-const pushSettings = () => { glide.settings({ adblock: S.settings.adblock, allowSites: S.settings.allowSites, theme: S.settings.theme }); CALM = S.settings.calm || matchMedia('(prefers-reduced-motion: reduce)').matches; document.body.classList.toggle('calm', CALM); };
+const pushSettings = () => { glide.settings({ adblock: S.settings.adblock, allowSites: S.settings.allowSites, theme: S.settings.theme, keys: S.settings.keys !== 'Off' }); CALM = S.settings.calm || matchMedia('(prefers-reduced-motion: reduce)').matches; document.body.classList.toggle('calm', CALM); };
 
 /* ---------- lookups ---------- */
 const space = (id = S.cur) => S.spaces.find(s => s.id === id);
@@ -67,6 +67,7 @@ function openTab(url = '', { how = 'foreground', after = null, sp = S.cur, pinne
   after && !after.pinned && at >= 0 ? s.tabs.splice(at + 1, 0, t.id) : s.tabs.push(t.id);
   syncSpace(s, t);
   if (url) ensureView(t);
+  if (booted && how !== 'quiet') Sound.ui(url ? 'go' : 'open');
   if (how === 'foreground') activate(t); else { save(); if (how === 'background') toast('Opened in the background', { ic: 'plus', ms: 1500 }); }
   return t;
 }
@@ -93,7 +94,7 @@ function closeTab(t) {
   const el = t.el, r = el.offsetTop, w = el.offsetWidth;
   flip($$('.tab', s.el).filter(e => e !== el).concat($('.newtab', s.el)), () => { el.style.cssText = `position:absolute;top:${r}px;width:${w}px;pointer-events:none`; });
   anim(el, [{ opacity: 1 }, { opacity: 0, transform: 'translateX(-26px) scale(.94)' }], 220, 'ease-out').onfinish = () => el.remove();
-  leavePage(t); hover(null);
+  Sound.ui(live(t) && t.view.classList.contains('on') && !over && !CALM && !t.errEl && { Shatter: 'shatter', Burn: 'burn', 'Black hole': 'hole' }[S.settings.closeFx] || 'close'); leavePage(t); hover(null);
   if (s.id === S.cur) { const n = active(); if (n && n.url && !n.wv) ensureView(n); paintAll(); focusPage(); }
   if (over) renderOverview(); save();
 }
@@ -107,7 +108,7 @@ function reopen() { const c = closed.pop(); if (!c) return toast('Nothing to reo
 function activate(t, { quiet } = {}) {
   if (!t) return;
   const s = space(t.space), prev = active();
-  if (prev && prev !== t) { shoot(prev); prev.last = Date.now(); }
+  if (prev && prev !== t) { shoot(prev); prev.last = Date.now(); if (!quiet) Sound.ui('tick'); }
   if (peek) closePeek(true);
   if (t.space !== S.cur) goSpace(t.space, true);
   s.active = t.id; t.last = Date.now();
@@ -371,23 +372,35 @@ $('#edge').addEventListener('pointerenter', () => reveal(true));
 side.addEventListener('pointerleave', e => { if (e.clientX > 4) setTimeout(() => { if (!side.matches(':hover') && $('#pop').hidden && !document.body.classList.contains('dragging')) reveal(false); }, 220); });
 $('#grip').addEventListener('pointerdown', e => drag(e, ev => { S.sideW = clamp(ev.clientX, 208, 380); document.documentElement.style.setProperty('--sw', S.sideW + 'px'); S.spaces.forEach(paintHl); }, save));
 
-/* now playing */
+/* now playing: a small player for whatever plays in a tab you aren't looking at */
+let np = null; const hms = s => { s = Math.max(0, Math.floor(s)); const hh = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (hh ? hh + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 function paintPlaying() {
   const box = $('#playing'), vis = visible(), t = [...T.values()].filter(x => (x.playing || x.held) && !vis.includes(x)).sort((a, b) => b.playedAt - a.playedAt)[0];
   for (const x of T.values()) if (vis.includes(x)) x.held = false;
-  if (!t) { box.classList.remove('on'); return; }
-  const go = !!t.playing; const el = h('div', {}, h('div.np' + (go ? '.go' : ''), { onclick: e => { if (!e.target.closest('.ib')) activate(t); } }, h('span.eq', {}, h('b'), h('b'), h('b')), h('span.t', {}, t.title || hostOf(t.url)), h('button.ib', { 'data-tip': 'Pop out video', onclick: () => pip(t) }, icon('picture-in-picture-2').firstChild), h('button.ib', { 'data-tip': go ? 'Pause' : 'Play', onclick: async () => { t.held = true; const on = await run(t, PageTools.toggleMedia, true); t.playing = !!on; paintPlaying(); } }, icon(go ? 'pause' : 'play').firstChild)));
-  box.replaceChildren(el); requestAnimationFrame(() => box.classList.add('on'));
+  if (!t) { box.classList.remove('on'); np = null; return; }
+  if (np?.t !== t || !np.el.isConnected) {
+    const ib = (tip, ic, f) => h('button.ib', { 'data-tip': tip, 'aria-label': tip, onclick: f }, icon(ic).firstChild), to = (v, by) => { run(t, PageTools.mediaTo(v, by)); if (np?.i) { np.i.t = clamp(by ? np.i.t + v : v, 0, np.i.d || 1e9); np.at = Date.now(); flowNp(); } }, art = h('span.art', {}, h('span.eq', {}, h('b'), h('b'), h('b'))), name = h('b'), by = h('small'), play = ib('Pause', 'pause', async () => { t.held = true; const on = await run(t, PageTools.toggleMedia, true); t.playing = !!on; paintPlaying(); lookNp(); }), fill = h('i'), rail = h('div.rail', { role: 'slider', 'aria-label': 'Where in the video' }, fill), now = h('small.tm'), all = h('small.tm');
+    rail.addEventListener('pointerdown', e => { const r = rail.getBoundingClientRect(), at = ev => clamp((ev.clientX - r.left) / r.width, 0, 1) * (np?.i?.d || 0); if (!np?.i?.d) return; np.hold = at(e); flowNp(); drag(e, ev => { if (np) { np.hold = at(ev); flowNp(); } }, () => { if (!np) return; const v = np.hold; np.hold = null; to(v); }); });
+    const el = h('div', {}, h('div.np', { onclick: e => { if (!e.target.closest('.ib,.rail')) activate(t); } }, h('div.top', {}, art, h('span.t', {}, name, by), ib('Pop out video', 'picture-in-picture-2', () => pip(t))), h('div.ctl', {}, now, rail, all), h('div.btns', {}, ib('Back 10 seconds', 'rewind', () => to(-10, true)), play, ib('Forward 10 seconds', 'fast-forward', () => to(10, true)), ib('Go to the tab', 'arrow-up-right', () => activate(t))))); np = { t, el, art, name, by, play, fill, now, all, i: null, at: 0, pic: '', hold: null }; box.replaceChildren(el); lookNp();
+  }
+  np.el.firstChild.classList.toggle('go', !!t.playing); setIcon2(np.play, t.playing ? 'pause' : 'play'); np.play.dataset.tip = t.playing ? 'Pause' : 'Play'; flowNp(); requestAnimationFrame(() => box.classList.toggle('on', !!np));
 }
+function flowNp() { // moves along by itself between looks
+  if (!np) return; const { t, i } = np, name = i?.title || t.title || hostOf(t.url), by = i?.by || hostOf(t.url); if (np.name.textContent !== name) np.name.textContent = name; if (np.by.textContent !== by) np.by.textContent = by;
+  const d = i?.d || 0, at = np.hold ?? (i ? Math.min(d || 1e9, i.t + (t.playing && i.on ? (Date.now() - np.at) / 1000 : 0)) : 0); np.el.classList.toggle('live', !d); np.fill.style.width = d ? at / d * 100 + '%' : '0'; np.now.textContent = hms(at); np.all.textContent = d ? hms(d) : 'Live';
+  if (np.pic !== (i?.art || '')) { const me = np; np.pic = i?.art || ''; $('img', np.art)?.remove(); if (np.pic) { const im = h('img', { alt: '', referrerPolicy: 'no-referrer', draggable: false }); im.onload = () => { if (np === me) { me.art.append(im); anim(im, [{ opacity: 0 }, { opacity: 1 }], 300); } }; im.src = np.pic; } }
+}
+async function lookNp() { const me = np; if (!me || !live(me.t) || document.hidden) return; const i = await run(me.t, PageTools.mediaInfo); if (np !== me || !i) return; me.i = i; me.at = Date.now(); flowNp(); }
+setInterval(() => { if (np && !document.hidden) flowNp(); }, 500); setInterval(lookNp, 3000);
 
 /* ---------- history, suggestions, commands ---------- */
 function remember(t) { if (PRIVATE || !/^https?:/.test(t.url)) return; let x = HIST.find(v => v.u === t.url); if (x) { x.n++; x.l = Date.now(); HIST.splice(HIST.indexOf(x), 1); } else x = { u: t.url, t: '', i: t.icon, n: 1, l: Date.now() }; HIST.unshift(x); if (HIST.length > 5000) HIST.length = 5000; saveHist(); }
 const searchURL = q => (ENGINES[S.settings.engine] || ENGINES.Google) + encodeURIComponent(q.trim());
 const bookmarked = u => S.bookmarks.find(b => b.url === u);
 const COMMANDS = [
-  ['New tab', 'plus', newTab, '⌘T'], ['Ask the assistant', 'sparkle', () => Assist.toggle(true), '⌘J'], ['Take notes on this page', 'notebook-pen', () => PRIVATE || Notes.open(), '⇧⌘Y'], ['See all tabs', 'layout-grid', () => toggleOverview(), '⌘E'], ['Split view', 'columns-2', splitCmd, '⇧⌘\\'], ['Zap something on this page', 'zap', () => zap(), '⇧⌘X'], ['Reader view', 'book-open', () => reader(), '⇧⌘E'], ['Dim page', 'moon', () => dim(), '⇧⌘D'],
-  ['Pop out video', 'picture-in-picture-2', () => pip()], ['Snap page', 'camera', () => snap(), '⇧⌘S'], ['Copy page link', 'link', () => copyLink(), '⇧⌘C'], ['Bookmark this page', 'bookmark', () => bookmark(), '⌘D'], ['Pin tab', 'pin', () => pin(), '⌥⌘P'], ['Hide or show sidebar', 'panel-left', () => toggleSide(), '⌘\\'], ['Google accounts', 'user', () => { if (!Accounts.list().length) return Accounts.add(); if (!isStart(active())) openTab(''); setTimeout(() => Accounts.menu($('#accts')), 350); }], ['Add a Google account', 'plus', () => Accounts.add()], ['New space', 'sparkles', newSpace, '⌥⌘N'], ['New private window', 'eye-off', () => glide.privateWindow(), '⇧⌘N'],
-  ['Library', 'history', () => library('History'), '⌘Y'], ['Downloads', 'download', () => library('Downloads'), '⇧⌘J'], ['Settings', 'settings', () => prefs(), '⌘,'], ...WORLDS.names.map(n => [WORLDS[n].label + ' theme', 'palette', () => pickWorld(space(), n)]), ['Next theme', 'palette', () => { const s = space(), n = WORLDS.names; pickWorld(s, n[(n.indexOf(worldOf(s)) + 1) % n.length]); toast(WORLDS[s.world].label, { ic: 'palette', ms: 1400, key: 'world' }); }], ['Reopen closed tab', 'undo-2', reopen, '⇧⌘T'], ['Close other tabs', 'x', () => { const a = active(); for (const x of [...space().tabs]) if (x !== a?.id && !T.get(x).pinned) closeTab(T.get(x)); }], ['Sleep other tabs', 'moon', () => { let n = 0; for (const t of T.values()) if (t.wv && !visible().includes(t) && !t.playing && !Notes.uses(t)) { sleep(t, true); n++; } toast(n ? `${n} tab${n > 1 ? 's' : ''} put to sleep` : 'Every other tab is already asleep', { ic: 'moon' }); }],
+  ['New tab', 'plus', newTab, '⌘T'], ['Ask the assistant', 'sparkle', () => Assist.toggle(true), '⌘J'], ['Take notes on this page', 'notebook-pen', () => PRIVATE || Notes.open(), '⇧⌘Y'], ['See all tabs', 'layout-grid', () => toggleOverview(), '⌘E'], ['Focus timer', 'timer', () => PRIVATE || Focus.setup(), '⇧⌘F'], ['Split view', 'columns-2', splitCmd, '⇧⌘\\'], ['Zap something on this page', 'zap', () => zap(), '⇧⌘X'], ['Reader view', 'book-open', () => reader(), '⇧⌘E'], ['Dim page', 'moon', () => dim(), '⇧⌘D'],
+  ['Pop out video', 'picture-in-picture-2', () => pip()], ['Snap page', 'camera', () => snap(), '⇧⌘S'], ['Snip part of this page', 'crop', () => Snip.open(), '⌥⌘S'], ['Copy page link', 'link', () => copyLink(), '⇧⌘C'], ['Bookmark this page', 'bookmark', () => bookmark(), '⌘D'], ['Pin tab', 'pin', () => pin(), '⌥⌘P'], ['Hide or show sidebar', 'panel-left', () => toggleSide(), '⌘\\'], ['Google accounts', 'user', () => { if (!Accounts.list().length) return Accounts.add(); if (!isStart(active())) openTab(''); setTimeout(() => Accounts.menu($('#accts')), 350); }], ['Add a Google account', 'plus', () => Accounts.add()], ['New space', 'sparkles', newSpace, '⌥⌘N'], ['New private window', 'eye-off', () => glide.privateWindow(), '⇧⌘N'],
+  ['Library', 'history', () => library('History'), '⌘Y'], ['Downloads', 'download', () => library('Downloads'), '⇧⌘J'], ['Settings', 'settings', () => prefs(), '⌘,'], ['Sound settings', 'volume-2', () => prefs('Sound')], ...Sound.names.map(n => [n === 'Off' ? 'Keyboard sounds off' : n + ' keyboard sound', 'keyboard', () => Sound.setKeys(n)]), ...WORLDS.names.map(n => [WORLDS[n].label + ' theme', 'palette', () => pickWorld(space(), n)]), ['Next theme', 'palette', () => { const s = space(), n = WORLDS.names; pickWorld(s, n[(n.indexOf(worldOf(s)) + 1) % n.length]); toast(WORLDS[s.world].label, { ic: 'palette', ms: 1400, key: 'world' }); }], ['Reopen closed tab', 'undo-2', reopen, '⇧⌘T'], ['Close other tabs', 'x', () => { const a = active(); for (const x of [...space().tabs]) if (x !== a?.id && !T.get(x).pinned) closeTab(T.get(x)); }], ['Sleep other tabs', 'moon', () => { let n = 0; for (const t of T.values()) if (t.wv && !visible().includes(t) && !t.playing && !Notes.uses(t)) { sleep(t, true); n++; } toast(n ? `${n} tab${n > 1 ? 's' : ''} put to sleep` : 'Every other tab is already asleep', { ic: 'moon' }); }],
 ];
 function itemsFor(q, bar) {
   const raw = q; q = q.trim(); const low = q.toLowerCase(), out = [], seen = new Set(), add = x => { const k = x.url || x.title; if (seen.has(k)) return; seen.add(k); out.push(x); };
@@ -410,7 +423,7 @@ function itemsFor(q, bar) {
 const suggest = q => S.settings.suggest && !PRIVATE && !asURL(q) && q[0] !== '>' ? glide.suggest(q) : Promise.resolve([]);
 let barMode = 'here';
 function choose(it, how, mode) {
-  if (it.act) return it.act();
+  if (it.act) return it.act(); if (it.url) Sound.ui(Object.values(ENGINES).some(e => it.url.startsWith(e)) ? 'search' : 'go');
   if (it.tab) return mode === 'split' ? splitWith(it.tab) : activate(it.tab);
   if (mode === 'split' || how.side) { const cur = active(); if (isStart(cur)) return navigate(cur, it.url); const t = openTab(it.url, { how: 'quiet', after: cur }); return splitWith(t); }
   if (how.newTab) return openTab(it.url); const t = peek || active(); t ? navigate(t, it.url) : openTab(it.url);
@@ -477,7 +490,7 @@ async function sitePop() {
   const perms = h('div');
   pop($('#addr'), h('div.pop-h', {}, fav(t.icon, host), h('div', {}, h('b', {}, host), h('span', {}, secure ? 'Connection is encrypted' : 'Not encrypted. Don’t type passwords here.'))),
     h('div.shieldrow', {}, icon(on ? 'shield-check' : 'shield'), h('div', {}, h('b', {}, on ? `${t.blocked || 'Nothing'} blocked` : 'Blocking is off here'), h('span', {}, 'Ads and trackers')), sw),
-    h('div.acts', {}, act('Reader', 'book-open', reader), act('Zap', 'zap', zap), act('Dim', 'moon', dim, S.dims[host]), act('Pop out', 'picture-in-picture-2', () => pip()), act('Snap', 'camera', snap), act(bookmarked(t.url) ? 'Saved' : 'Bookmark', 'bookmark', bookmark, !!bookmarked(t.url))),
+    h('div.acts', {}, act('Reader', 'book-open', reader), act('Zap', 'zap', zap), act('Dim', 'moon', dim, S.dims[host]), act('Pop out', 'picture-in-picture-2', () => pip()), act('Snap', 'camera', snap), act('Snip', 'crop', () => Snip.open()), !PRIVATE && act('Notes', 'notebook-pen', () => Notes.open()), act(bookmarked(t.url) ? 'Saved' : 'Bookmark', 'bookmark', bookmark, !!bookmarked(t.url))),
     h('div.line', { style: { 'margin-top': '8px' } }, h('span', {}, 'Zoom'), h('button.ib', { 'aria-label': 'Zoom out', onclick: () => z(-1) }, icon('minus').firstChild), zoomV, h('button.ib', { 'aria-label': 'Zoom in', onclick: () => z(1) }, icon('plus').firstChild)),
     zaps > 0 && h('div.line', {}, h('span', {}, `${zaps} thing${zaps > 1 ? 's' : ''} zapped`), h('button.link', { onclick: () => { delete S.zaps[host]; save(); hidePop(); reload(); } }, 'Bring back')), perms, h('div.line', {}, h('span', {}, 'Memory'), mem));
   glide.mem(t.wcId).then(m => mem.textContent = m ? m + ' MB' : '');
@@ -488,9 +501,9 @@ const ZOOMS = [.25, .33, .5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 
 function zoom(d, quiet) { const t = target(); if (!live(t)) return; const z = t.wv.getZoomFactor(), i = ZOOMS.reduce((b, v, n) => Math.abs(v - z) < Math.abs(ZOOMS[b] - z) ? n : b, 0), n = d ? ZOOMS[clamp(i + d, 0, ZOOMS.length - 1)] : 1; t.wv.setZoomFactor(n); if (!quiet) toast(Math.round(n * 100) + '%', { ic: 'search', ms: 1000, key: 'zoom' }); }
 async function reader() { const t = target(); if (!live(t)) return; const r = await run(t, PageTools.reader()); if (r === 'none') toast('No article to read on this page', { ic: 'book-open' }); else if (r === 'fail' || r === null) toast('This page doesn’t allow reader view', { ic: 'book-open' }); }
 async function pip(t = target()) { if (!live(t)) return; const r = await run(t, PageTools.pip, true); if (r === 'none') toast('No video on this page', { ic: 'picture-in-picture-2' }); else if (r === 'fail' || r === null) toast('This video can’t pop out', { ic: 'picture-in-picture-2' }); }
-async function snap() { const t = target(); if (!live(t)) return; const r = await glide.snap(t.wcId); if (!r) return; anim(t.view, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.12)', transform: 'scale(.992)' }, { filter: 'brightness(1)', transform: 'none' }], 320); toast('Saved and copied', { img: r.thumb, action: ['Show', () => glide.reveal(r.file)] }); }
+async function snap() { const t = target(); if (!live(t)) return; const r = await glide.snap(t.wcId); if (!r) return; Sound.ui('snap'); anim(t.view, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.12)', transform: 'scale(.992)' }, { filter: 'brightness(1)', transform: 'none' }], 320); toast('Saved and copied', { img: r.thumb, action: ['Show', () => glide.reveal(r.file)] }); }
 function copyLink(t = target()) { if (isStart(t)) return; glide.copy(t.url); toast('Link copied', { ic: 'link', ms: 1500 }); }
-function bookmark() { const t = target(); if (isStart(t)) return; const b = bookmarked(t.url); if (b) S.bookmarks.splice(S.bookmarks.indexOf(b), 1); else S.bookmarks.unshift({ url: t.url, title: t.title, icon: t.icon }); toast(b ? 'Bookmark removed' : 'Bookmarked', { ic: 'bookmark', ms: 1600 }); save(); }
+function bookmark() { const t = target(); if (isStart(t)) return; const b = bookmarked(t.url); if (b) S.bookmarks.splice(S.bookmarks.indexOf(b), 1); else S.bookmarks.unshift({ url: t.url, title: t.title, icon: t.icon }); Sound.ui(b ? 'off' : 'mark'); toast(b ? 'Bookmark removed' : 'Bookmarked', { ic: 'bookmark', ms: 1600 }); save(); }
 async function dim() { const t = target(); if (!live(t)) return; const k = hostOf(t.url); if (S.dims[k]) delete S.dims[k]; else S.dims[k] = 1; save(); for (const x of T.values()) if (x.ready && hostOf(x.url) === k) paintDim(x); if (t === peek) paintDim(t); }
 async function paintDim(t) { const want = !!S.dims[hostOf(t.url)]; if (want && !t.dimKey) t.dimKey = await t.wv.insertCSS(PageTools.dimCSS).catch(() => null); else if (!want && t.dimKey) { t.wv.removeInsertedCSS(t.dimKey).catch(() => {}); t.dimKey = null; } }
 function applySite(t) { t.dimKey = null; paintDim(t); const z = S.zaps[hostOf(t.url)]; if (z?.length) t.wv.insertCSS(z.map(s => s + '{display:none!important}').join('\n')).catch(() => {}); }
@@ -553,17 +566,24 @@ function onDownload(m) {
   if (m.state === 'done' && was !== 'done') toast(`${m.name} downloaded`, { ic: 'check', action: ['Show', () => glide.dl(m.id, 'show', m.file)] }); if (m.state === 'failed') toast(`${m.name} didn’t finish`, { ic: 'triangle-alert' });
   if (!$('#library').hidden && libTab === 'Downloads') $('#library').refresh(); save();
 }
-async function prefs() {
-  const P = $('#prefs'); if (!P.hidden) return hideCard('#prefs'); closeOverlays(); const c = S.settings, set = (k, v) => { c[k] = v; pushSettings(); save(); };
-  const line = (t, s, ctl) => h('div.line', {}, h('span', {}, t, s && h('small', {}, s)), ctl), sw2 = (k, inv) => h('button.sw' + (c[k] ? '.on' : ''), { role: 'switch', 'aria-label': k, onclick: e => { set(k, !c[k]); e.currentTarget.classList.toggle('on', c[k]); } });
+let prefTab = 'General';
+async function prefs(tab) {
+  const P = $('#prefs'); if (!P.hidden && !tab) return hideCard('#prefs'); if (tab) prefTab = tab; const was = !P.hidden; if (!was) closeOverlays(); const c = S.settings, set = (k, v) => { c[k] = v; pushSettings(); save(); };
+  const line = (t, s, ctl) => h('div.line', {}, h('span', {}, t, s && h('small', {}, s)), ctl), sw2 = k => h('button.sw' + (c[k] ? '.on' : ''), { role: 'switch', 'aria-label': k, onclick: e => { set(k, !c[k]); e.currentTarget.classList.toggle('on', c[k]); Sound.ui(c[k] ? 'on' : 'off'); } });
   const cap = s => s[0].toUpperCase() + s.slice(1), def = await glide.isDefault(), sl = { Never: 0, '15 min': 15, '30 min': 30, '2 hr': 120 }; let sure = false;
-  P.replaceChildren(h('h2', {}, 'Settings'), line('Your name', 'Used for the start page greeting', h('input', { type: 'text', value: c.name, placeholder: INFO.user, 'aria-label': 'Your name', spellcheck: false, oninput: e => { set('name', e.target.value.trim()); greet(); } })), line('Appearance', null, seg(['System', 'Light', 'Dark'], cap(c.theme), n => { set('theme', n.toLowerCase()); setTimeout(World.tint, 120); })), line('Search with', null, seg(Object.keys(ENGINES), c.engine, n => set('engine', n))), line('Search suggestions', 'What you type is sent to DuckDuckGo to get ideas', sw2('suggest')), line('Block ads and trackers', 'Turn it off for one site from page controls', sw2('adblock')), line('Sleep unused tabs', 'They rest and stay how you left them', seg(Object.keys(sl), Object.keys(sl).find(k => sl[k] === c.sleepMin) || '30 min', n => set('sleepMin', sl[n]))), line('When a page closes', null, seg(PageFX.kinds, c.closeFx, n => set('closeFx', n))), line('Match page colours', 'The window picks up colours from the page and videos', sw2('ambient')), line('Launch animation', null, sw2('intro')), line('Reduce motion', 'Also turns the effects above off', sw2('calm')),
-    !PRIVATE && line('Default browser', def ? 'Links open in Glide' : null, def ? icon('check') : h('button.btn', { onclick: async () => { await glide.makeDefault(); } }, 'Make default')),
-    !PRIVATE && line('Google accounts', Accounts.list().map(a => a.email).join(', ') || 'Accounts you sign in to are listed here', h('button.btn', { onclick: e => Accounts.list().length ? Accounts.menu(e.currentTarget) : (hideCard('#prefs'), Accounts.add()) }, Accounts.list().length ? 'Show' : 'Add')),
-    line('Browsing data', 'History, cookies and cached files. Signs you out of sites.', h('button.btn', { onclick: async e => { const b = e.target; if (!sure) { sure = true; b.textContent = 'Clear it all?'; return; } b.textContent = 'Clearing…'; HIST = []; saveHist(); await glide.clearData(); Accounts.clear(); b.textContent = 'Cleared'; sure = false; } }, 'Clear…')), Update.row());
+  const PAGES = {
+    General: () => [line('Your name', 'Used for the start page greeting', h('input', { type: 'text', value: c.name, placeholder: INFO.user, 'aria-label': 'Your name', spellcheck: false, oninput: e => { set('name', e.target.value.trim()); greet(); } })), line('Search with', null, seg(Object.keys(ENGINES), c.engine, n => set('engine', n))), line('Search suggestions', 'What you type is sent to DuckDuckGo to get ideas', sw2('suggest')), line('Sleep unused tabs', 'They rest and stay how you left them', seg(Object.keys(sl), Object.keys(sl).find(k => sl[k] === c.sleepMin) || '30 min', n => set('sleepMin', sl[n]))), 
+      !PRIVATE && line('Default browser', def ? 'Links open in Glide' : null, def ? icon('check') : h('button.btn', { onclick: async () => { await glide.makeDefault(); } }, 'Make default')), Update.row()],
+    Look: () => [line('Appearance', null, seg(['System', 'Light', 'Dark'], cap(c.theme), n => { set('theme', n.toLowerCase()); setTimeout(World.tint, 120); })), line('Theme', 'What moves behind a new tab, for this space', h('button.btn', { onclick: e => { const b = e.currentTarget, p = worldPicks(space()); p.addEventListener('click', () => { b.textContent = WORLDS[worldOf(space())].label; }); pop(b, p); } }, WORLDS[worldOf(space())].label)), line('When a page closes', null, seg(PageFX.kinds, c.closeFx, n => set('closeFx', n))), line('Match page colours', 'The window picks up colours from the page and videos', sw2('ambient')), line('Launch animation', null, sw2('intro')), line('Reduce motion', 'Also turns the effects above off', sw2('calm'))],
+    Sound: () => Sound.panel(line, sw2),
+    Privacy: () => [line('Block ads and trackers', 'Turn it off for one site from page controls', sw2('adblock')), 
+      !PRIVATE && line('Google accounts', Accounts.list().map(a => a.email).join(', ') || 'Accounts you sign in to are listed here', h('button.btn', { onclick: e => Accounts.list().length ? Accounts.menu(e.currentTarget) : (hideCard('#prefs'), Accounts.add()) }, Accounts.list().length ? 'Show' : 'Add')),
+      line('Browsing data', 'History, cookies and cached files. Signs you out of sites.', h('button.btn', { onclick: async e => { const b = e.target; if (!sure) { sure = true; b.textContent = 'Clear it all?'; return; } b.textContent = 'Clearing…'; HIST = []; saveHist(); await glide.clearData(); Accounts.clear(); b.textContent = 'Cleared'; sure = false; } }, 'Clear…'))],
+  };
+  const page = h('div.pg'), show = (n, first) => { prefTab = n; const a = page.offsetHeight; page.replaceChildren(...PAGES[n]().filter(Boolean)); if (first) return; const b = page.offsetHeight; anim(page, [{ height: a + 'px' }, { height: b + 'px' }], 360); [...page.children].forEach((x, i) => anim(x, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 320, SOFT, { delay: i * 22, fill: 'backwards' })); };
+  P.replaceChildren(h('div.ph', {}, h('h2', {}, 'Settings'), h('button.ib', { 'aria-label': 'Close settings', onclick: () => hideCard('#prefs') }, icon('x').firstChild)), seg(Object.keys(PAGES), prefTab, n => { Sound.ui('tick'); show(n); }), page); show(prefTab, true); if (was) return;
   P.hidden = false; $('#scrim').classList.add('on'); anim(P, [{ opacity: 0, transform: 'scale(.92) translateY(14px)' }, { opacity: 1, transform: 'none' }], 460, SPRING);
 }
-$('#scrim').addEventListener('pointerdown', () => { closeBar(); hideCard('#prefs'); });
 function closeOverlays(except) { if (except !== 'bar') closeBar(true); hidePop(); hideCard('#prefs'); if (except !== 'library') hideCard('#library'); if (over && except !== 'over' && except !== 'bar' && except !== 'library') toggleOverview(false); if (zapping) stopZap(); }
 
 /* permission questions */
@@ -587,7 +607,7 @@ document.addEventListener('pointerover', e => { const b = e.target.closest?.('[d
 document.addEventListener('pointerdown', () => { clearTimeout(ttT); tt.classList.remove('on'); }, true);
 
 /* ---------- start page ---------- */
-function greet() { const d = new Date(), hr = d.getHours(), n = S.settings.name || (PRIVATE ? '' : INFO.user), g = hr < 5 ? 'Up late' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'; $('#clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, ''); $('#greet').textContent = PRIVATE ? 'Private window. Nothing here is saved after you close it.' : `${g}${n ? ', ' + n : ''}. It’s ${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}.`; }
+function greet() { const d = new Date(), hr = d.getHours(), n = S.settings.name || (PRIVATE ? '' : INFO.user), g = hr < 5 ? 'Up late' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'; $('#clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, ''); $('#greet').textContent = PRIVATE ? 'Private window. Nothing here is saved after you close it.' : Focus.line() || `${g}${n ? ', ' + n : ''}. It’s ${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}.`; }
 setInterval(() => S && greet(), 5000);
 /* ---------- Google accounts: who is signed in, and switching between them ---------- */
 const Accounts = (() => {
@@ -609,13 +629,13 @@ function paintShortcuts() {
   $('#shortcuts').replaceChildren(...S.shortcuts.map(s => { const w = h('div.chipw', {}, h('button.chip', { onclick: e => choose({ url: s.url }, { newTab: MOD(e) }), onkeydown: e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); dropShortcut(s, w); } }, oncontextmenu: async () => { const r = await glide.tabMenu([{ id: 'open', label: 'Open in New Tab' }, { id: 'x', label: 'Delete' }]); if (r === 'open') openTab(s.url, { how: 'background' }); if (r === 'x') dropShortcut(s, w); } }, fav(s.icon, s.title), s.title), h('button.chipx', { 'aria-label': `Delete ${s.title}`, 'data-tip': 'Delete', onclick: () => dropShortcut(s, w) }, icon('x'))); w.s = s; return w; }),
     h('button.chip', { 'aria-label': 'Add bookmark', 'data-tip': 'Add a bookmark', onclick: e => { const u = h('input.name', { placeholder: 'Address, like khanacademy.org', spellcheck: false, onkeydown: ev => { if (ev.key !== 'Enter') return; const url = asURL(u.value); if (!url) { anim(u, [0, -7, 6, -4, 0].map(x => ({ transform: `translateX(${x}px)` })), 300, 'linear'); return; } const b = hostOf(url).split('.'), nm = b.at(-2) || b[0]; S.shortcuts.push({ url, title: nm[0].toUpperCase() + nm.slice(1), icon: HIST.find(x => hostOf(x.u) === hostOf(url))?.i || '' }); hidePop(); paintShortcuts(); save(); } }); pop(e.currentTarget, u); u.focus(); } }, icon('plus')));
 }
-const TIPS = [['⌘J', 'opens the assistant. Tell it what you need'], ['/notes', 'in the assistant takes notes on whatever is playing'], ['Hold ⌥Space', 'and flick the mouse, then let go'], ['Close a page', 'and watch it break. Pick how in settings'], ['⇧ click', 'a link to peek at it without leaving the page'], ['⌘E', 'lays out all your tabs'], ['⇧⌘X', 'zaps anything annoying off a page for good'], ['Drag a tab', 'onto the page to split the view'], ['⌘L', 'also does maths, try 18*24'], ['Swipe the sidebar', 'with two fingers to change space'], ['⌘\\', 'hides the sidebar, touch the left edge to bring it back']];
+const TIPS = [['⌥⌘S', 'cuts out part of a page so you can draw on it'], ['⇧⌘F', 'starts a focus timer for homework'], ['Creamy, thocky, clicky', 'pick a keyboard sound in settings'], ['⌘J', 'opens the assistant. Tell it what you need'], ['/notes', 'in the assistant takes notes on whatever is playing'], ['Hold ⌥Space', 'and flick the mouse, then let go'], ['Close a page', 'and watch it break. Pick how in settings'], ['⇧ click', 'a link to peek at it without leaving the page'], ['⌘E', 'lays out all your tabs'], ['⇧⌘X', 'zaps anything annoying off a page for good'], ['Drag a tab', 'onto the page to split the view'], ['⌘L', 'also does maths, try 18*24'], ['Swipe the sidebar', 'with two fingers to change space'], ['⌘\\', 'hides the sidebar, touch the left edge to bring it back']];
 let tipI = Math.floor(Math.random() * TIPS.length); const tip = () => { const [a, b] = TIPS[tipI++ % TIPS.length], el = $('#tip'); el.replaceChildren(h('b', {}, KEYS(a)), ' ' + b); anim(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 600); }; tip(); setInterval(() => { if (start.classList.contains('on') && !document.hidden) tip(); }, 9000);
 
 /* ---------- commands from the menu and the main process ---------- */
 const CMD = {
   'new-tab': newTab, 'close-tab': () => { if (peek) closePeek(); else if (active()) closeTab(active()); }, reopen, address: () => $('#bar').hidden ? openBar() : closeBar(), overview: () => toggleOverview(), sidebar: () => toggleSide(), reload: () => reload(), 'hard-reload': () => reload(true), back: () => back(), forward: () => forward(), 'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), 'zoom-reset': () => zoom(0),
-  find: openFind, 'find-next': () => fnd.hidden ? openFind() : findGo(true, true), 'find-prev': () => fnd.hidden ? openFind() : findGo(false, true), reader, zap, dim, snap, print: () => live(target()) && glide.print(target().wcId), 'copy-link': () => copyLink(), library: () => $('#library').hidden ? library('History') : hideCard('#library'), downloads: () => library('Downloads'), settings: prefs, 'next-tab': () => step(1), 'prev-tab': () => step(-1), bookmark, pin: () => pin(), split: splitCmd, assistant: () => Assist.toggle(), notes: () => PRIVATE || (Notes.mode === 'open' || Notes.mode === 'full' ? Notes.minimise() : Notes.mode === 'min' ? Notes.show() : Notes.open()), 'check-update': () => Update.ask(), 'new-space': () => PRIVATE || newSpace(), devtools: () => live(target()) && glide.devtools(target().wcId),
+  find: openFind, 'find-next': () => fnd.hidden ? openFind() : findGo(true, true), 'find-prev': () => fnd.hidden ? openFind() : findGo(false, true), reader, zap, dim, snap, snip: () => Snip.open(), focus: () => PRIVATE || Focus.setup(), print: () => live(target()) && glide.print(target().wcId), 'copy-link': () => copyLink(), library: () => $('#library').hidden ? library('History') : hideCard('#library'), downloads: () => library('Downloads'), settings: () => prefs(), 'next-tab': () => step(1), 'prev-tab': () => step(-1), bookmark, pin: () => pin(), split: splitCmd, assistant: () => Assist.toggle(), notes: () => PRIVATE || (Notes.mode === 'open' || Notes.mode === 'full' ? Notes.minimise() : Notes.mode === 'min' ? Notes.show() : Notes.open()), 'check-update': () => Update.ask(), 'new-space': () => PRIVATE || newSpace(), devtools: () => live(target()) && glide.devtools(target().wcId),
   'tab-n': n => { const l = space().tabs; activate(T.get(n === 9 ? l.at(-1) : l[n - 1])); }, 'space-n': n => S.spaces[n - 1] && goSpace(S.spaces[n - 1].id),
 };
 function fromMain(m) {
@@ -625,13 +645,13 @@ function fromMain(m) {
   if (m.type === 'open') { if (m.how === 'peek') return openPeek(m.url); if (m.how === 'split') { const n = openTab(m.url, { how: 'quiet', after: active() }); return splitWith(n); } if (t === peek && peek) return navigate(peek, m.url); return openTab(m.url, { how: m.how, after: t || null }); }
   if (m.type === 'assist') return Assist.on(m); if (m.type === 'notes') return Notes.on(m); if (m.type === 'assist-call') return Assist.call(m.name, m.args).then(r => glide.assist('reply', { id: m.id, r }));
   if (m.type === 'update') return Update.on(m); if (m.type === 'maximized') return document.body.classList.toggle('maxed', m.on);
-  if (m.type === 'wheel') return Wheel.open(m.x, m.y);
+  if (m.type === 'wheel') return Wheel.open(m.x, m.y); if (m.type === 'key') return Sound.key(m.k, m.up);
   if (m.type === 'blocked' && t) { t.blocked = m.count; if (t === target()) paintBar(); }
   if (m.type === 'search') openTab(searchURL(m.text), { after: t }); if (m.type === 'permission') ask(m); if (m.type === 'download') onDownload(m); if (m.type === 'fullscreen') document.body.classList.toggle('fs', m.on);
   if (m.type === 'popup-blocked') toast(`Pop-up blocked`, { ic: 'shield-check', action: ['Open', () => openTab(m.url)] });
 }
 glide.on(fromMain);
-$('#b-side').onclick = () => toggleSide(); $('#b-back').onclick = () => back(); $('#b-fwd').onclick = () => forward(); $('#b-reload').onclick = () => reload(); $('#addr-main').onclick = () => openBar(); $('#addr-site').onclick = () => popEl.hidden ? sitePop() : hidePop(); $('#b-lib').onclick = () => $('#library').hidden ? library() : hideCard('#library'); $('#b-over').onclick = () => toggleOverview(); $('#b-set').onclick = prefs; $('#world-b').onclick = e => pop(e.currentTarget, worldPicks(space()));
+$('#b-side').onclick = () => toggleSide(); $('#b-back').onclick = () => back(); $('#b-fwd').onclick = () => forward(); $('#b-reload').onclick = () => reload(); $('#addr-main').onclick = () => openBar(); $('#addr-site').onclick = () => popEl.hidden ? sitePop() : hidePop(); $('#b-lib').onclick = () => $('#library').hidden ? library() : hideCard('#library'); $('#b-over').onclick = () => toggleOverview(); $('#b-set').onclick = () => prefs(); $('#world-b').onclick = e => pop(e.currentTarget, worldPicks(space()));
 addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented) return; if (!popEl.hidden) hidePop(); else if (!$('#library').hidden) hideCard('#library'); else if (!$('#prefs').hidden) hideCard('#prefs'); else if (zapping) stopZap(); else if (over) toggleOverview(false); else if (peek) closePeek(); });
 
 /* ---------- updates: a pill at the top when one is ready ---------- */

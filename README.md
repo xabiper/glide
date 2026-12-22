@@ -38,8 +38,6 @@ Only get Glide from this page. After that it updates itself: when a new version 
 
 **To uninstall:** on Windows, go to *Settings > Apps > Installed apps*, find Glide and choose *Uninstall*. On a Mac, drag Glide from Applications to the Bin. [What stays behind](PRIVACY.md#removing-your-data).
 
-After that Glide updates itself. When a new version is ready, a button appears at the top of the sidebar. Click it, or just close Glide and open it again.
-
 ## The assistant
 
 Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things in, sort your tabs, drag and drop things on a page, move Glide's own windows and bookmarks around, and look at photos, PDFs and text files. It needs [Claude Code](https://claude.com/product/claude-code) installed and signed in on your computer, and uses that account.
@@ -49,6 +47,13 @@ Glide asks before it clicks anything that looks like it sends, buys, deletes or 
 ## Notes
 
 Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson or podcast. A small window opens on top of the page. It uses the video's captions when there are some; otherwise it listens to the page and turns speech into text on your own computer with [Whisper](https://huggingface.co/onnx-community/whisper-base) (a one-time download of about 100 MB). Only the words are sent to Claude, which writes the notes. You choose the part, how deep the notes go, and how much: short, normal, lots or an exact number, like `/notes 2:00-8:30, 10 notes, focus on dates`. Record calls only if everyone on them is fine with it.
+
+## Focus, Snip and sounds
+
+- **Focus** (⇧⌘F, or `/focus 25 math homework`): a timer in the sidebar. It can cover the sites that pull you away until you're done, and you choose which ones.
+- **Snip** (⌥⌘S): cut out part of a page, then draw, highlight or blur something out. Copy it, save it or give it to the assistant.
+- **Sounds:** opening, closing and searching make small sounds, and typing can sound like a creamy, thocky or clicky keyboard, a typewriter or bubbles. Choose in *Settings > Sound*. Keyboard sounds are off until you pick one.
+- **Sleeping tabs:** tabs you haven't used for a while rest in the background and stay how you left them. Glide may close pages you haven't typed in when many are asleep.
 
 ## Google accounts
 

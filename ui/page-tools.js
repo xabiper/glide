@@ -60,6 +60,11 @@ const PageTools = {
     if (live.length) { window.__glidePaused = live; live.forEach(x => x.pause()); return false; }
     const back = (window.__glidePaused || []).filter(x => x.isConnected); (back.length ? back : m.slice(0, 1)).forEach(x => x.play()); return true; })()`,
 
+  // what is playing: name, artist, picture, and how far along
+  mediaInfo: `(() => { const l = [...document.querySelectorAll('video,audio')], m = l.find(x => !x.paused && !x.muted) || (window.__glidePaused || []).find(x => x.isConnected) || l.find(x => x.currentTime > 0); if (!m) return null; const d = navigator.mediaSession?.metadata; let a = d?.artwork?.length ? [...d.artwork].at(-1).src : m.poster || ''; try { a = a ? new URL(a, location.href).href : ''; } catch { a = ''; }
+    return { title: String(d?.title || '').slice(0, 200), by: String(d?.artist || '').slice(0, 120), art: /^https?:/.test(a) ? a : '', t: m.currentTime, d: Number.isFinite(m.duration) ? m.duration : 0, on: !m.paused }; })()`,
+  mediaTo: (t, by) => `(() => { const l = [...document.querySelectorAll('video,audio')], m = l.find(x => !x.paused && !x.muted) || (window.__glidePaused || []).find(x => x.isConnected) || l.find(x => x.currentTime > 0); if (m) m.currentTime = Math.max(0, ${by ? 'm.currentTime + ' : ''}${Number(t) || 0}); })()`,
+
   // where the biggest playing video sits on screen
   videoRect: `(() => { const v = [...document.querySelectorAll('video')].filter(x => !x.paused).map(x => x.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0]; if (!v) return null;
     const x = Math.max(0, v.left), y = Math.max(0, v.top); return [x, y, Math.min(innerWidth, v.right) - x, Math.min(innerHeight, v.bottom) - y]; })()`,
