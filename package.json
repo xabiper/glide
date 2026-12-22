@@ -1,0 +1,25 @@
+{
+  "name": "glide",
+  "productName": "Glide",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Glide, a calm and quick web browser",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "icons": "node build/make-icons.js",
+    "test": "node test/all.mjs",
+    "release": "node build/release.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "lucide-static": "^1.95.0"
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "^2.20.3",
+    "@mozilla/readability": "^0.6.0"
+  },
+  "glideRepo": "xabiper/glide"
+}

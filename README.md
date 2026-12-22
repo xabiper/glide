@@ -1,0 +1,32 @@
+# Glide
+
+A calm, quick web browser with living start pages, a 3D tab wall and a built-in assistant. Made with Electron.
+
+## Get it
+
+- **Windows 10 or 11:** [Glide-Setup.exe](https://github.com/xabiper/glide/releases/latest/download/Glide-Setup.exe)
+- **Mac with an Apple chip (M1 or newer):** [Glide-Mac.zip](https://github.com/xabiper/glide/releases/latest/download/Glide-Mac.zip)
+
+Glide isn't signed with a paid Apple or Microsoft certificate, so your computer will warn you the first time. On Windows, choose *More info*, then *Run anyway*. On a Mac, try to open it once, then go to *System Settings > Privacy & Security* and choose *Open Anyway*.
+
+After that Glide updates itself. When a new version is ready, a button appears at the top of the sidebar. Click it, or just close Glide and open it again.
+
+## The assistant
+
+Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things in, sort your tabs and look at photos, PDFs and text files. It needs [Claude Code](https://claude.com/product/claude-code) installed and signed in on your computer, and uses that account.
+
+Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. It isn't available in private windows.
+
+## Working on it
+
+```
+npm install
+npm start
+npm test                          # muted, each test gets a fresh profile
+node build/release.mjs            # build both versions
+node build/release.mjs --publish  # build and release (needs the signing key)
+```
+
+Updates are signed. The private key is not in this repository, and Glide refuses any update without a valid signature.
+
+Icons by [Lucide](https://lucide.dev) (ISC). Ad blocking by [Ghostery](https://github.com/ghostery/adblocker) (MPL-2.0). Reader view by [Mozilla Readability](https://github.com/mozilla/readability) (Apache-2.0).

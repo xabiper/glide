@@ -1,0 +1,16 @@
+node_modules/
+out/
+dist/
+release*/
+Glide 2/
+preview*.jpg
+build/icon.iconset/
+build/icon.icns
+.DS_Store
+*.log
+.env*
+*.pem
+*.key
+*.p12
+.npmrc
+.claude/

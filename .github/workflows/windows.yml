@@ -1,0 +1,41 @@
+name: Windows
+# Tries Glide on a real Windows machine: the interface tests, the installer, and a full self-update.
+# Uses a throwaway signing key, so nothing built here can ever be a real update.
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node test/rules.js
+      - name: Interface
+        shell: bash
+        env: { RUN: "${{ github.workspace }}/run", LIMIT: "150" }
+        run: |
+          ok=0
+          node test/all.mjs core core2 || ok=1
+          node test/all.mjs ov priv pill || ok=1
+          node test/all.mjs ai ai2 || ok=1
+          exit $ok
+      - name: Installer and self-update
+        if: always()
+        shell: bash
+        run: |
+          node -e "const c=require('crypto'),fs=require('fs'),k=c.generateKeyPairSync('ed25519');fs.writeFileSync('throwaway.pem',k.privateKey.export({type:'pkcs8',format:'pem'}));fs.writeFileSync('src/update-key.pub.json',JSON.stringify({key:k.publicKey.export({type:'spki',format:'der'}).toString('base64')}))"
+          export GLIDE_KEY="$PWD/throwaway.pem"
+          GLIDE_VERSION=90.0.0 GLIDE_OUT="$PWD/out/old" node build/release.mjs --only=win
+          GLIDE_VERSION=90.0.1 GLIDE_OUT="$PWD/out/new" node build/release.mjs --only=win
+          powershell -NoProfile -c "Start-Process -Wait 'out/old/ship/Glide-Setup.exe' -ArgumentList '/S'"
+          EXE="$LOCALAPPDATA\\Programs\\Glide\\Glide.exe"; ls -la "$LOCALAPPDATA/Programs/Glide" | head -5
+          reg query "HKCU\\Software\\RegisteredApplications" //v Glide
+          node test/update-e2e.mjs "$EXE" out/new/ship click
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-shots, path: "run/*/*.txt\nrun/*/shots/*.jpg" }

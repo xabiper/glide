@@ -1,0 +1,13 @@
+module.exports = async ({ js, cmd, shot, ok, guest, clickEl, type, key, wait, U, wc, click }) => {
+  await wait(1200); await js(`navigate(active(),'${U}/')`); await wait(1000); await js(`openTab('${U}/two')`); await wait(900); await js(`openTab('${U}/')`); await wait(900); await js(`activate(T.get(space().tabs[0]))`); await wait(600);
+  await js(`splitWith(T.get(space().tabs[2]))`); await wait(800); ok('split shows two', await js(`$$('.pane.on').length===2`)); await shot('split'); cmd('split'); await wait(300); ok('unsplit', await js(`$$('.pane.on').length===1`));
+  cmd('overview'); await wait(300); await shot('overview-mid'); await wait(800); await shot('overview'); await js(`$$('.ovc')[1].click()`); await wait(700); ok('overview picks tab', await js(`active().id===space().tabs[1] && !over && $('#overview').hidden`));
+  cmd('sidebar'); await wait(700); await shot('collapsed'); await js('reveal(true)'); await wait(600); await shot('revealed'); await js('reveal(false)'); cmd('sidebar'); await wait(700); ok('sidebar back', await js(`stage.getBoundingClientRect().left===252`));
+  cmd('space-n', 2); await wait(900); await shot('space2'); ok('space 2', await js(`space().name==='School' && $('#start').classList.contains('on')`)); cmd('space-n', 1); await wait(700);
+  cmd('settings'); await wait(700); await shot('settings'); await js(`hideCard('#prefs')`); await wait(300); const c = await js('space().tabs.length'); cmd('close-tab'); await wait(500); ok('close tab', await js('space().tabs.length') === c - 1); cmd('reopen'); await wait(700); ok('reopen', await js('space().tabs.length') === c);
+  await js(`pin(active())`); await wait(600); await shot('pinned'); ok('pinned', await js(`$$('.pins .tab',space().el).length===1`));
+  // drag the last tab above the first one
+  const [a, b] = await js(`(()=>{const l=$$('.list .tab',space().el).map(e=>e.getBoundingClientRect());return [[l.at(-1).left+60,l.at(-1).top+17],[l[0].left+60,l[0].top+4]]})()`), before = await js(`space().tabs.join()`); const ev = (type, p) => wc.sendInputEvent({ type, x: Math.round(p[0]), y: Math.round(p[1]), button: 'left', clickCount: 1, modifiers: type === 'mouseMove' ? ['leftButtonDown'] : [] });
+  ev('mouseMove', a); ev('mouseDown', a); for (let i = 1; i <= 12; i++) { ev('mouseMove', [a[0] + i, a[1] + (b[1] - a[1]) * i / 12]); await wait(20); } await wait(200); await shot('dragging'); ev('mouseUp', b); await wait(500); ok('drag reorders', await js(`space().tabs.join()`) !== before);
+  await js(`navigate(active(),'https://nope.invalid/')`); await wait(1800); await shot('error'); ok('error page', await js(`!!active().errEl`)); await js('saveNow()'); await wait(300);
+};

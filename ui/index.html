@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glide</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:; frame-src *; object-src *">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="tint"></div>
+<div id="ambient"></div>
+<div id="dragstrip"></div>
+
+<main id="stage">
+  <section id="start" class="pane">
+    <canvas id="flow"></canvas>
+    <div class="start-in">
+      <time id="clock"></time>
+      <p id="greet"></p>
+      <div id="start-omni" class="omni inline">
+        <div class="omni-row"><i data-i="search"></i><input id="start-q" placeholder="Search or type an address" spellcheck="false" autocomplete="off" aria-label="Search or type an address"></div>
+        <div class="omni-list"></div>
+      </div>
+      <div id="shortcuts"></div>
+    </div>
+    <p id="tip"></p>
+    <button id="world-b" class="chip" data-tip="Change this space's world"></button>
+  </section>
+  <div id="divider" hidden><b></b></div>
+  <div id="dropzone"></div>
+  <div id="swipe"><i></i></div>
+  <form id="find" class="card" hidden>
+    <input placeholder="Find on this page" spellcheck="false" aria-label="Find on this page"><span></span>
+    <button type="button" data-i="chevron-up" aria-label="Previous match"></button><button type="button" data-i="chevron-down" aria-label="Next match"></button><button type="button" data-i="x" aria-label="Close find"></button>
+  </form>
+  <div id="zapbar" class="card" hidden><i data-i="zap"></i><span>Click anything you never want to see again</span><button>Done</button></div>
+  <canvas id="dust"></canvas>
+  <canvas id="fx"></canvas>
+  <div id="linkhint"></div>
+  <div id="aicur"><i data-i="mouse-pointer-2"></i><b></b></div>
+</main>
+
+<aside id="side">
+  <header>
+    <div id="wbtns"><button data-w="close" data-i="x" aria-label="Close window"></button><button data-w="min" data-i="minus" aria-label="Minimise"></button><button data-w="max" data-i="square" aria-label="Maximise"></button></div>
+    <button class="ib" id="b-side" data-i="panel-left" data-tip="Hide sidebar  ⌘\"></button>
+    <span class="grow"></span>
+    <button class="ib" id="b-back" data-i="arrow-left" data-tip="Back  ⌘["></button>
+    <button class="ib" id="b-fwd" data-i="arrow-right" data-tip="Forward  ⌘]"></button>
+    <button class="ib" id="b-reload" data-i="rotate-cw" data-tip="Reload  ⌘R"></button>
+  </header>
+  <div id="addr">
+    <button id="addr-main"><i id="addr-ic" data-i="search"></i><span id="addr-t">Search or type an address</span></button>
+    <button id="addr-site" class="ib" data-i="sliders-horizontal" data-tip="Page controls"></button>
+  </div>
+  <div id="update"></div>
+  <div id="spaces"><div id="track"></div></div>
+  <div id="playing"></div>
+  <footer>
+    <button class="ib" id="b-lib" data-i="history" data-tip="Library  ⌘Y"></button>
+    <button class="ib" id="b-ai" data-i="sparkle" data-tip="Assistant  ⌘J"></button>
+    <nav id="space-dots"></nav>
+    <button class="ib" id="b-over" data-i="layout-grid" data-tip="All tabs  ⌘E"></button>
+    <button class="ib" id="b-set" data-i="settings" data-tip="Settings  ⌘,"></button>
+  </footer>
+  <div id="grip"></div>
+</aside>
+<div id="edge"></div>
+
+<aside id="ai" hidden>
+  <header><span id="ai-mark"></span><b id="ai-title">Assistant</b><button class="ib" id="ai-new" data-i="square-pen" data-tip="New chat"></button><button class="ib" id="ai-chats" data-i="history" data-tip="Chats"></button><button class="ib" id="ai-x" data-i="x" data-tip="Close  ⌘J"></button></header>
+  <div id="ai-log"></div>
+  <div id="ai-box"><div id="ai-files"></div><textarea id="ai-in" rows="1" placeholder="Ask or tell me to do something" spellcheck="true" aria-label="Message the assistant"></textarea>
+    <div class="r"><button class="ib" id="ai-plus" data-i="plus" data-tip="Add photos, files and more"></button><button id="ai-mode"></button><span class="grow"></span><button id="ai-go" data-i="arrow-up" aria-label="Send" disabled></button></div></div>
+  <div id="ai-drop"><i data-i="image"></i>Drop it here</div>
+  <div id="ai-grip"></div>
+</aside>
+
+<div id="overview" hidden><div class="ov-head"><h2></h2><span class="grow"></span><div id="ov-mode"></div><div class="ov-search"><i data-i="search"></i><input placeholder="Filter tabs" spellcheck="false" aria-label="Filter tabs"></div></div><div class="ov-grid"></div></div>
+<div id="scrim"></div>
+<div id="bar" class="omni" hidden><div class="omni-row"><i data-i="search"></i><input spellcheck="false" autocomplete="off" aria-label="Search, address or command"></div><div class="omni-list"></div></div>
+<div id="hovercard" class="card"></div>
+<div id="pop" class="card" hidden></div>
+<div id="library" class="card" hidden></div>
+<div id="prefs" class="card" hidden></div>
+<div id="perm"></div>
+<div id="toasts"></div>
+<div id="tiptool"></div>
+<div id="shield"></div>
+<div id="wheel" hidden></div>
+<div id="intro"><canvas></canvas><b></b></div>
+<script src="gen/icons.js"></script>
+<script src="gen/readability.js"></script>
+<script src="core.js"></script>
+<script src="page-tools.js"></script>
+<script src="worlds.js"></script>
+<script src="fx.js"></script>
+<script src="app.js"></script>
+<script src="assist.js"></script>
+<script src="begin.js"></script>
+</body>
+</html>

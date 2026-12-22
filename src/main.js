@@ -1,0 +1,410 @@
+'use strict';
+// Glide: main process. Owns windows, sessions, downloads, permissions, ad blocking and the menu.
+const { app, BrowserWindow, ipcMain, Menu, session, shell, clipboard, nativeTheme, systemPreferences, webContents, screen } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { FiltersEngine, Request } = require('@ghostery/adblocker');
+const MAC = process.platform === 'darwin', WIN = process.platform === 'win32';
+
+if (process.env.GLIDE_DATA) app.setPath('userData', process.env.GLIDE_DATA);
+app.setName('Glide');
+if (WIN) app.setAppUserModelId('local.glide.browser');
+if (process.env.GLIDE_TEST) app.commandLine.appendSwitch('mute-audio'); // tests stay silent
+// Present as the Chromium version we really are, without app tokens that make sites serve broken pages.
+app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
+
+const update = require('./update'), assistant = require('./assistant');
+const MAIN_PARTITION = 'persist:glide';
+const DATA = app.getPath('userData');
+const F = n => path.join(DATA, n);
+const readJSON = (n, d) => { try { return JSON.parse(fs.readFileSync(F(n), 'utf8')); } catch { return d; } };
+const writeJSON = (n, v) => {
+  try {
+    fs.mkdirSync(DATA, { recursive: true });
+    const tmp = F(n + '.tmp');
+    fs.writeFileSync(tmp, JSON.stringify(v));
+    fs.renameSync(tmp, F(n));
+  } catch (e) { console.error('save failed', n, e.message); }
+};
+
+const shells = new Map();   // shell webContents id -> { win, partition, isPrivate }
+const guests = new Map();   // guest webContents id -> shell webContents id
+const lastInput = new Map();
+const blockedCount = new Map();
+let perms = readJSON('permissions.json', {});
+let settings = { adblock: true, allowSites: [] };
+let pendingUrls = [];
+
+const isWeb = u => /^https?:/i.test(u);
+const hostOf = u => { try { return new URL(u).host; } catch { return ''; } };
+const shellFor = guestId => shells.get(guests.get(guestId));
+const tell = (guestId, msg) => { const s = shellFor(guestId); if (s && !s.win.isDestroyed()) s.win.webContents.send('ev', { wcId: guestId, ...msg }); };
+
+/* ---------- ad and tracker blocking ---------- */
+let engine = null;
+async function loadEngine() {
+  const cache = F('adblock-engine.bin');
+  try {
+    const st = fs.statSync(cache);
+    engine = FiltersEngine.deserialize(new Uint8Array(fs.readFileSync(cache)));
+    if (Date.now() - st.mtimeMs < 3 * 864e5) return;
+  } catch { /* no usable cache yet */ }
+  try {
+    engine = await FiltersEngine.fromPrebuiltAdsAndTracking(fetch);
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(cache, engine.serialize());
+  } catch (e) { console.error('ad-block lists unavailable:', e.message); }
+}
+const adblockOn = pageUrl => engine && settings.adblock && !settings.allowSites.includes(hostOf(pageUrl));
+
+const flushBlocked = (() => {
+  let t = null; const dirty = new Set();
+  return id => {
+    dirty.add(id);
+    t ??= setTimeout(() => { t = null; for (const d of dirty) tell(d, { type: 'blocked', count: blockedCount.get(d) || 0 }); dirty.clear(); }, 250);
+  };
+})();
+
+/* ---------- sessions ---------- */
+const AUTO_ALLOW = new Set(['fullscreen', 'clipboard-sanitized-write', 'mediaKeySystem', 'pointerLock', 'keyboardLock', 'storage-access', 'top-level-storage-access', 'window-management']);
+const ASKABLE = new Set(['media', 'notifications', 'midi', 'clipboard-read', 'openExternal']);
+const BAD_SCHEMES = /^(file|smb|afp|ssh|telnet|vnc|ftp|javascript|data|vbscript|shell|search-ms|search|x-apple[\w.-]*|ms-[\w.-]*|applescript|help):/i;
+const pendingPerms = new Map(); let permSeq = 0;
+const prepared = new Set();
+
+function permKey(origin, permission, details) {
+  let k = permission;
+  if (permission === 'media') k += ':' + [...(details.mediaTypes || [])].sort().join('+');
+  if (permission === 'openExternal') k += ':' + String(details.externalURL || '').split(':')[0].toLowerCase();
+  return origin + '|' + k;
+}
+
+function prepareSession(partition, isPrivate) {
+  const ses = session.fromPartition(partition);
+  if (prepared.has(partition)) return ses;
+  prepared.add(partition);
+
+  ses.webRequest.onBeforeRequest((d, cb) => {
+    if (d.resourceType === 'mainFrame' || !isWeb(d.url) && !/^wss?:/.test(d.url)) return cb({});
+    const wc = d.webContentsId != null ? webContents.fromId(d.webContentsId) : null;
+    const page = wc && !wc.isDestroyed() ? wc.getURL() : d.referrer;
+    if (!adblockOn(page)) return cb({});
+    try {
+      const { match, redirect } = engine.match(Request.fromRawDetails({ requestId: String(d.id), url: d.url, type: d.resourceType, sourceUrl: page || d.referrer }));
+      if (redirect || match) {
+        if (d.webContentsId != null) { blockedCount.set(d.webContentsId, (blockedCount.get(d.webContentsId) || 0) + 1); flushBlocked(d.webContentsId); }
+        return cb(redirect ? { redirectURL: redirect.dataUrl } : { cancel: true });
+      }
+    } catch { /* never break a page because a filter failed */ }
+    cb({});
+  });
+
+  ses.setPermissionRequestHandler((wc, permission, cb, details) => {
+    if (AUTO_ALLOW.has(permission)) return cb(true);
+    if (!ASKABLE.has(permission)) return cb(false);
+    if (permission === 'openExternal' && (!details.externalURL || BAD_SCHEMES.test(details.externalURL))) return cb(false);
+    let origin; try { origin = new URL(details.requestingUrl || wc.getURL()).origin; } catch { return cb(false); }
+    const key = permKey(origin, permission, details);
+    if (!isPrivate && key in perms) return cb(perms[key]);
+    const sh = shellFor(wc.id);
+    if (!sh) return cb(false);
+    const id = ++permSeq;
+    pendingPerms.set(id, async (allow, remember) => {
+      if (allow && permission === 'media' && process.platform === 'darwin') {
+        for (const t of details.mediaTypes || []) {
+          const kind = t === 'video' ? 'camera' : 'microphone';
+          if (!await systemPreferences.askForMediaAccess(kind).catch(() => false)) allow = false;
+        }
+      }
+      if (remember && !isPrivate) { perms[key] = allow; writeJSON('permissions.json', perms); }
+      cb(allow);
+    });
+    tell(wc.id, { type: 'permission', id, permission, origin, media: details.mediaTypes || [], external: details.externalURL || '' });
+  });
+  ses.setPermissionCheckHandler((_wc, permission, origin) => {
+    if (AUTO_ALLOW.has(permission)) return true;
+    if (!ASKABLE.has(permission)) return false;
+    const o = (origin || '').replace(/\/$/, '');
+    return Object.keys(perms).some(k => perms[k] && k.startsWith(o + '|' + permission));
+  });
+
+  ses.on('will-download', (_e, item, wc) => {
+    const dir = process.env.GLIDE_DOWNLOADS || app.getPath('downloads');
+    const { name, ext } = path.parse(path.basename(item.getFilename() || 'download'));
+    let file = path.join(dir, name + ext);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${name} (${i})${ext}`);
+    item.setSavePath(file);
+    const id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    downloads.set(id, { item, file });
+    const send = state => {
+      const msg = { type: 'download', id, name: path.basename(file), file, url: item.getURL(), got: item.getReceivedBytes(), total: item.getTotalBytes(), state };
+      const sh = (wc && shellFor(wc.id)) || [...shells.values()].find(s => s.isPrivate === isPrivate);
+      if (sh && !sh.win.isDestroyed()) sh.win.webContents.send('ev', msg);
+    };
+    send('active');
+    item.on('updated', (_e2, st) => send(st === 'interrupted' ? 'paused' : 'active'));
+    item.once('done', (_e2, st) => { send(st === 'completed' ? 'done' : st === 'cancelled' ? 'cancelled' : 'failed'); const d = downloads.get(id); if (d) d.item = null; });
+  });
+  return ses;
+}
+const downloads = new Map();
+
+/* ---------- pages (webview guests) ---------- */
+// Option+Space (Ctrl+Space on Windows) inside a page: hand the keyboard to our own window, which draws the flick wheel and notices when you let go.
+function wheelKeys(wc, find) {
+  wc.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown' || i.code !== 'Space' || i.meta || (MAC ? !i.alt || i.control : !i.control || i.alt)) return; const s = find(); if (!s || s.win.isDestroyed()) return;
+    e.preventDefault(); if (i.isAutoRepeat) return; const p = screen.getCursorScreenPoint(), b = s.win.getContentBounds(); s.win.webContents.focus(); s.win.webContents.send('ev', { type: 'wheel', x: p.x - b.x, y: p.y - b.y });
+  });
+}
+
+function wirePage(wc, shellId) {
+  wheelKeys(wc, () => shells.get(shellId));
+  guests.set(wc.id, shellId);
+  lastInput.set(wc.id, 0);
+  const id = wc.id;
+  wc.on('input-event', (_e, input) => { if (/mouseDown|mouseUp|rawKeyDown|keyDown|gestureTap/i.test(input.type)) lastInput.set(id, Date.now()); });
+  wc.on('will-prevent-unload', e => e.preventDefault());
+  wc.on('destroyed', () => { guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
+  wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) { blockedCount.set(id, 0); flushBlocked(id); } });
+  wc.on('will-navigate', (e) => { if (/^(file|javascript):/i.test(e.url)) e.preventDefault(); });
+  wc.on('dom-ready', () => {
+    const url = wc.getURL();
+    if (!isWeb(url) || !adblockOn(url)) return;
+    try {
+      const r = Request.fromRawDetails({ url, type: 'mainFrame' });
+      const { styles } = engine.getCosmeticsFilters({ url, hostname: r.hostname, domain: r.domain || '' });
+      if (styles) wc.insertCSS(styles, { cssOrigin: 'user' }).catch(() => {});
+    } catch { /* cosmetic only */ }
+  });
+  wc.setWindowOpenHandler(({ url, disposition, features }) => {
+    if (!isWeb(url) && url !== 'about:blank' && url !== '') return { action: 'deny' };
+    if (Date.now() - (lastInput.get(id) || 0) > 5000) { tell(id, { type: 'popup-blocked', url }); return { action: 'deny' }; }
+    if (disposition === 'new-window' && features || url === 'about:blank' || url === '') {
+      // A true popup (sign-in windows need window.opener to work).
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, titleBarStyle: 'default', autoHideMenuBar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false } } };
+    }
+    const how = disposition === 'background-tab' ? 'background' : disposition === 'new-window' ? 'peek' : 'foreground';
+    tell(id, { type: 'open', url, how });
+    return { action: 'deny' };
+  });
+  wc.on('did-create-window', child => wirePage(child.webContents, shellId));
+  wc.on('context-menu', (_e, p) => pageMenu(wc, p));
+}
+
+function pageMenu(wc, p) {
+  const id = wc.id, open = (url, how) => tell(id, { type: 'open', url, how }), items = [];
+  const sep = () => { if (items.length && items.at(-1).type !== 'separator') items.push({ type: 'separator' }); };
+  if (isWeb(p.linkURL)) {
+    items.push({ label: 'Open Link in New Tab', click: () => open(p.linkURL, 'background') },
+      { label: 'Peek at Link', click: () => open(p.linkURL, 'peek') },
+      { label: 'Open Link in Split View', click: () => open(p.linkURL, 'split') },
+      { label: 'Copy Link', click: () => clipboard.writeText(p.linkURL) }); sep();
+  }
+  if (p.mediaType === 'image' && p.srcURL) {
+    items.push({ label: 'Open Image in New Tab', enabled: isWeb(p.srcURL), click: () => open(p.srcURL, 'background') },
+      { label: 'Save Image', click: () => wc.downloadURL(p.srcURL) },
+      { label: 'Copy Image', click: () => wc.copyImageAt(p.x, p.y) }); sep();
+  }
+  if (p.misspelledWord) { for (const s of p.dictionarySuggestions.slice(0, 5)) items.push({ label: s, click: () => wc.replaceMisspelling(s) }); sep(); }
+  if (p.isEditable) items.push({ label: 'Cut', enabled: p.editFlags.canCut, click: () => wc.cut() }, { label: 'Copy', enabled: p.editFlags.canCopy, click: () => wc.copy() }, { label: 'Paste', enabled: p.editFlags.canPaste, click: () => wc.paste() }, { label: 'Select All', click: () => wc.selectAll() });
+  else if (p.selectionText.trim()) {
+    const t = p.selectionText.trim(), short = t.length > 28 ? t.slice(0, 28) + '…' : t;
+    items.push({ label: 'Copy', click: () => wc.copy() }, { label: `Search for “${short}”`, click: () => tell(id, { type: 'search', text: t.slice(0, 400) }) });
+  }
+  sep();
+  if (!isWeb(p.linkURL) && !p.isEditable) {
+    const h = wc.navigationHistory;
+    items.push({ label: 'Back', enabled: h.canGoBack(), click: () => h.goBack() }, { label: 'Forward', enabled: h.canGoForward(), click: () => h.goForward() }, { label: 'Reload', click: () => wc.reload() }, { type: 'separator' },
+      { label: 'Zap Something on This Page', click: () => tell(id, { type: 'cmd', name: 'zap' }) }, { label: 'Reader View', click: () => tell(id, { type: 'cmd', name: 'reader' }) }); sep();
+  }
+  items.push({ label: 'Inspect', click: () => wc.inspectElement(p.x, p.y) });
+  const sh = shellFor(id);
+  Menu.buildFromTemplate(items).popup({ window: sh?.win });
+}
+
+/* ---------- windows ---------- */
+let privSeq = 0;
+function createWindow({ isPrivate = false } = {}) {
+  const partition = isPrivate ? `glide-private-${++privSeq}` : MAIN_PARTITION;
+  prepareSession(partition, isPrivate);
+  const b = readJSON('window.json', { width: 1320, height: 860 });
+  const test = !!process.env.GLIDE_TEST;
+  const win = new BrowserWindow({
+    width: b.width, height: b.height, ...(isPrivate || test ? {} : { x: b.x, y: b.y }), minWidth: 720, minHeight: 480,
+    title: 'Glide', show: false,
+    ...(MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, vibrancy: 'under-window', visualEffectState: 'followWindow', backgroundColor: '#00000000' }
+      : { titleBarStyle: 'hidden', backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b2a36' : '#e4edf5' }), // Windows: our own buttons in the sidebar
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true, spellcheck: false, additionalArguments: [`--glide-partition=${partition}`, `--glide-private=${isPrivate ? 1 : 0}`, `--glide-test=${process.env.GLIDE_TEST ? 1 : 0}`] },
+  });
+  const wc = win.webContents, wid = wc.id;
+  shells.set(wid, { win, partition, isPrivate });
+  if (!MAC) { win.setMenuBarVisibility(false); for (const [n, on] of [['maximize', true], ['unmaximize', false]]) win.on(n, () => wc.send('ev', { type: 'maximized', on })); }
+  if (b.max && !test) win.maximize();
+  win.once('ready-to-show', () => test ? win.showInactive() : win.show());
+
+  wc.on('will-attach-webview', (e, prefs, params) => {
+    // Pages never get Node, our preload bridge, or a session we did not choose.
+    for (const k of Object.keys(prefs)) if (/^node/i.test(k)) delete prefs[k];
+    Object.assign(prefs, { preload: path.join(__dirname, 'guest.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, plugins: true });
+    if (params.partition !== partition || !(isWeb(params.src) || params.src === 'about:blank')) e.preventDefault();
+  });
+  wc.on('did-attach-webview', (_e, guest) => wirePage(guest, wid));
+  wc.on('will-navigate', e => e.preventDefault());
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  let t; const saveBounds = () => { if (isPrivate || test) return; clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isFullScreen()) writeJSON('window.json', { ...win.getNormalBounds(), max: win.isMaximized() }); }, 400); };
+  win.on('resize', saveBounds); win.on('move', saveBounds);
+  win.on('enter-full-screen', () => wc.send('ev', { type: 'fullscreen', on: true }));
+  win.on('leave-full-screen', () => wc.send('ev', { type: 'fullscreen', on: false }));
+  win.on('closed', () => { shells.delete(wid); if (isPrivate) session.fromPartition(partition).clearStorageData().catch(() => {}); });
+  win.loadFile(path.join(__dirname, '../ui/index.html'));
+  return win;
+}
+
+const urlIn = argv => argv.slice(1).find(isWeb); // Windows hands links over as an argument
+const openExternalUrl = url => {
+  if (!isWeb(url)) return;
+  const s = [...shells.values()].find(x => !x.isPrivate);
+  if (s) { s.win.show(); s.win.webContents.send('ev', { type: 'open', url, how: 'foreground' }); } else { pendingUrls.push(url); if (app.isReady()) createWindow(); }
+};
+
+/* ---------- ipc: only our own UI may call these ---------- */
+const handle = (name, fn) => ipcMain.handle(name, (e, ...a) => {
+  const s = shells.get(e.sender.id);
+  if (!s || e.senderFrame !== e.sender.mainFrame) throw new Error('not allowed');
+  return fn(s, ...a);
+});
+const guestOf = (s, id) => { const wc = Number.isInteger(id) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; };
+
+handle('load', s => {
+  const urls = s.isPrivate ? [] : pendingUrls.splice(0);
+  return { state: s.isPrivate ? null : readJSON('state.json', null), history: s.isPrivate ? [] : readJSON('history.json', []), user: os.userInfo().username, urls, version: app.getVersion(), chrome: process.versions.chrome };
+});
+handle('save', (s, state) => { if (!s.isPrivate) writeJSON('state.json', state); });
+handle('saveHistory', (s, h) => { if (!s.isPrivate) writeJSON('history.json', h); });
+handle('settings', (s, v) => {
+  settings.adblock = !!v.adblock; settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
+  if (['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
+});
+handle('suggest', async (s, q) => {
+  if (s.isPrivate) return [];
+  try {
+    const r = await fetch('https://duckduckgo.com/ac/?type=list&q=' + encodeURIComponent(q), { signal: AbortSignal.timeout(1500) });
+    const j = await r.json(); return Array.isArray(j[1]) ? j[1].slice(0, 6).map(String) : [];
+  } catch { return []; }
+});
+handle('capture', async (s, id, width = 640) => {
+  const wc = guestOf(s, id); if (!wc) return null;
+  try { const img = await wc.capturePage(); return img.isEmpty() ? null : 'data:image/jpeg;base64,' + img.resize({ width, quality: 'good' }).toJPEG(78).toString('base64'); } catch { return null; }
+});
+// Three representative colours (top left, bottom left, right) so the window can match the page.
+handle('colours', async (s, id, r) => {
+  const wc = guestOf(s, id); if (!wc) return null;
+  const video = Array.isArray(r) && r.every(Number.isFinite) && r[2] > 40 && r[3] > 40;
+  const img = await (video ? wc.capturePage({ x: Math.round(r[0]), y: Math.round(r[1]), width: Math.round(r[2]), height: Math.round(r[3]) }) : wc.capturePage()).catch(() => null); if (!img || img.isEmpty()) return null;
+  const small = img.resize({ width: 24, height: 15, quality: 'good' }), { width: w, height: hh } = small.getSize(), b = small.toBitmap(), sums = [0, 1, 2].map(() => [0, 0, 0, 0]); let vivid = 0;
+  for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4, c = [b[o + 2], b[o + 1], b[o]], ch = Math.max(...c) - Math.min(...c), k = 1 + ch * ch / 60, z = sums[x > w * .6 ? 2 : y < hh / 2 ? 0 : 1];
+    vivid += ch; for (let i = 0; i < 3; i++) z[i] += c[i] * k; z[3] += k;
+  }
+  if (vivid / (w * hh) < (video ? 5 : 20)) return null; // plain grey or white page: keep the space's own colour
+  return sums.map(z => [0, 1, 2].map(i => Math.round(z[i] / z[3] / 6) * 6));
+});
+handle('snap', async (s, id) => {
+  const wc = guestOf(s, id); if (!wc) return null;
+  const img = await wc.capturePage(); if (img.isEmpty()) return null;
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const file = path.join(process.env.GLIDE_DOWNLOADS || app.getPath('downloads'), `Glide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} at ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`);
+  fs.writeFileSync(file, img.toPNG()); clipboard.writeImage(img);
+  return { file, thumb: 'data:image/jpeg;base64,' + img.resize({ width: 480 }).toJPEG(80).toString('base64') };
+});
+handle('mem', (s, id) => {
+  const wc = guestOf(s, id); if (!wc) return 0;
+  const m = app.getAppMetrics().find(x => x.pid === wc.getOSProcessId());
+  return m ? Math.round(m.memory.workingSetSize / 1024) : 0;
+});
+handle('permission', (_s, id, allow, remember) => { const f = pendingPerms.get(id); pendingPerms.delete(id); f?.(!!allow, !!remember); });
+handle('sitePerms', (_s, origin) => Object.keys(perms).filter(k => k.startsWith(origin + '|')).map(k => ({ key: k, name: k.split('|')[1], allow: perms[k] })));
+handle('forgetPerm', (_s, key) => { delete perms[key]; writeJSON('permissions.json', perms); });
+handle('devtools', (s, id) => { const wc = guestOf(s, id); if (wc) wc.isDevToolsOpened() ? wc.closeDevTools() : wc.openDevTools({ mode: 'detach' }); });
+handle('print', (s, id) => guestOf(s, id)?.print());
+handle('copy', (_s, t) => clipboard.writeText(String(t)));
+handle('dl', (_s, id, action, file) => {
+  const d = downloads.get(id);
+  if (action === 'cancel') d?.item?.cancel();
+  if (action === 'show') { const f = d?.file || file; if (f && fs.existsSync(f)) shell.showItemInFolder(f); else return false; }
+  return true;
+});
+handle('reveal', (_s, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
+handle('clearData', async s => { const ses = session.fromPartition(s.partition); await ses.clearStorageData(); await ses.clearCache(); });
+handle('makeDefault', () => WIN ? shell.openExternal('ms-settings:defaultapps?registeredAppUser=Glide') : app.setAsDefaultProtocolClient('http') && app.setAsDefaultProtocolClient('https'));
+handle('isDefault', () => WIN ? app.getApplicationNameForProtocol('https://') === 'Glide' : app.isDefaultProtocolClient('https'));
+handle('privateWindow', () => { createWindow({ isPrivate: true }); });
+const uiCalls = new Map(); let uiSeq = 0;
+const mainShell = () => [...shells.values()].find(s => !s.isPrivate && !s.win.isDestroyed());
+assistant.start({
+  send: m => mainShell()?.win.webContents.send('ev', m),
+  ui: (name, args) => new Promise(res => { const s = mainShell(); if (!s) return res({ error: 'Glide has no window open.' }); const id = ++uiSeq, t = setTimeout(() => { uiCalls.delete(id); res({ error: 'Glide did not answer.' }); }, 20000); uiCalls.set(id, r => { clearTimeout(t); uiCalls.delete(id); res(r); }); s.win.webContents.send('ev', { type: 'assist-call', id, name, args }); }),
+  page: id => { const s = mainShell(); return s && guestOf(s, id); },
+});
+const ASSIST = {
+  info: () => assistant.info(), send: o => assistant.send(o), stop: () => assistant.stop(), answer: a => assistant.answer(a.id, a.ok, a.always), reset: () => assistant.reset(), memory: m => assistant.setMemory(m),
+  reply: a => { uiCalls.get(a.id)?.(a.r); }, loadChats: () => readJSON('assistant/chats.json', []), saveChats: c => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/chats.json', c); },
+};
+handle('assist', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(ASSIST, op)) throw new Error('not allowed'); return ASSIST[op](a); });
+handle('winButton', (s, b) => { const w = s.win; if (b === 'min') w.minimize(); if (b === 'max') w.isMaximized() ? w.unmaximize() : w.maximize(); if (b === 'close') w.close(); });
+handle('update', () => update.status);
+handle('checkUpdate', () => update.check());
+handle('installUpdate', () => update.install());
+handle('getUpdate', () => { const r = require('../package.json').glideRepo; if (r) shell.openExternal(`https://github.com/${r}/releases/latest`); });
+handle('trafficLights', (s, on) => MAC && s.win.setWindowButtonVisibility(!!on));
+handle('tabMenu', (s, items) => new Promise(res => {
+  let picked = null;
+  const build = list => list.map(i => i === '-' ? { type: 'separator' } : { label: String(i.label), enabled: i.enabled !== false, submenu: i.items && build(i.items), click: i.items ? undefined : () => { picked = i.id; } });
+  Menu.buildFromTemplate(build(items)).popup({ window: s.win, callback: () => setTimeout(() => res(picked), 30) });
+}));
+
+/* ---------- menu ---------- */
+function buildMenu() {
+  // Windows: Ctrl instead of Cmd, and the few combinations that would clash there.
+  const FIX = { 'Cmd+Y': 'Ctrl+H', 'Cmd+Alt+I': 'Ctrl+Shift+I' };
+  const keys = m => MAC ? m : m.map(i => ({ ...i, ...(i.submenu ? { submenu: keys(i.submenu) } : {}), ...(i.accelerator ? { accelerator: FIX[i.accelerator] || (/^Ctrl\+\d$/.test(i.accelerator) ? i.accelerator.replace('Ctrl', 'Alt') : i.accelerator.replace('Cmd', 'Ctrl')) } : {}) }));
+  const shellWin = w => w && [...shells.values()].find(s => s.win === w);
+  const c = (label, accelerator, name, arg) => ({ label, accelerator, click: (_i, w) => {
+    const s = shellWin(w);
+    if (s) return s.win.webContents.send('ev', { type: 'cmd', name, arg });
+    if (name === 'close-tab') return w?.close();
+    if (!w && !shells.size) createWindow();
+  } });
+  const hide = m => ({ ...m, visible: false, acceleratorWorksWhenHidden: true });
+  const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(keys([
+    { label: 'Glide', submenu: !MAC ? [c('Settings…', 'Cmd+,', 'settings'), { role: 'quit' }] : [{ role: 'about' }, c('Check for Updates…', undefined, 'check-update'), { type: 'separator' }, c('Settings…', 'Cmd+,', 'settings'), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+    { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'New Private Window', accelerator: 'Cmd+Shift+N', click: () => createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Print…', 'Cmd+P', 'print')] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, c('Copy Page Link', 'Cmd+Shift+C', 'copy-link'), c('Find on Page', 'Cmd+F', 'find'), c('Find Next', 'Cmd+G', 'find-next'), c('Find Previous', 'Cmd+Shift+G', 'find-prev')] },
+    { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
+    { label: 'History', submenu: [c('Back', 'Cmd+[', 'back'), c('Forward', 'Cmd+]', 'forward'), ...(MAC ? [] : [c('Back', 'Alt+Left', 'back'), c('Forward', 'Alt+Right', 'forward'), c('Reload', 'F5', 'reload')]), { type: 'separator' }, c('Library', 'Cmd+Y', 'library'), c('Downloads', 'Cmd+Shift+J', 'downloads')] },
+    { label: 'Tabs', submenu: [c('Next Tab', 'Ctrl+Tab', 'next-tab'), c('Previous Tab', 'Ctrl+Shift+Tab', 'prev-tab'), { type: 'separator' }, c('Bookmark Page', 'Cmd+D', 'bookmark'), c('Pin or Unpin Tab', 'Cmd+Alt+P', 'pin'), c('Split View', 'Cmd+Shift+\\', 'split'), { type: 'separator' }, ...nums.map(n => hide(c('Tab ' + n, 'Cmd+' + n, 'tab-n', n))), ...nums.map(n => hide(c('Space ' + n, 'Ctrl+' + n, 'space-n', n)))] },
+    ...(MAC ? [{ role: 'windowMenu' }] : []), // on Windows it would take Ctrl+W
+  ])));
+}
+
+/* ---------- lifecycle ---------- */
+if (!process.env.GLIDE_TEST && !app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', (_e, argv) => { const u = urlIn(argv); if (u) return openExternalUrl(u); const s = [...shells.values()].find(x => !x.isPrivate) || createWindow() && null; if (s) { if (s.win.isMinimized()) s.win.restore(); s.win.show(); s.win.focus(); } });
+app.on('open-url', (e, url) => { e.preventDefault(); openExternalUrl(url); });
+app.whenReady().then(async () => {
+  buildMenu();
+  if (WIN) { const u = urlIn(process.argv); if (u) pendingUrls.push(u); }
+  const eng = loadEngine();
+  if (fs.existsSync(F('adblock-engine.bin'))) await eng; // cached: ready before the first page loads
+  createWindow();
+  update.start(m => { for (const s of shells.values()) if (!s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'update', ...m }); });
+  if (process.env.GLIDE_TEST && !app.isPackaged) require(process.env.GLIDE_TEST)({ app, shells, guests, webContents, createWindow });
+});
+app.on('activate', () => { if (![...shells.values()].some(s => !s.isPrivate)) createWindow(); });
+// On a Mac Glide stays in the Dock with no windows, unless an update is waiting: then closing it is the moment to install.
+const downloading = () => [...downloads.values()].some(d => d.item);
+app.on('window-all-closed', () => { if (!MAC || update.ready && !downloading()) app.quit(); });
