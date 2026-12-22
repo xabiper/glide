@@ -17,6 +17,10 @@ Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things 
 
 Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. It isn't available in private windows.
 
+## Notes
+
+Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson or podcast. A small window opens on top of the page. It uses the video's captions when there are some; otherwise it listens to the page and turns speech into text on your own computer with [Whisper](https://huggingface.co/onnx-community/whisper-base) (a one-time download of about 100 MB). Only the words are sent to Claude, which writes the notes. Record calls only if everyone on them is fine with it.
+
 ## Working on it
 
 ```
@@ -27,6 +31,6 @@ node build/release.mjs            # build both versions
 node build/release.mjs --publish  # build and release (needs the signing key)
 ```
 
-Updates are signed. The private key is not in this repository, and Glide refuses any update without a valid signature.
+Glide looks for new releases by itself, downloads them in the background and shows a button at the top. Click it, or close and reopen Glide, to install. Updates are signed. The private key is not in this repository, and Glide refuses any update without a valid signature.
 
 Icons by [Lucide](https://lucide.dev) (ISC). Ad blocking by [Ghostery](https://github.com/ghostery/adblocker) (MPL-2.0). Reader view by [Mozilla Readability](https://github.com/mozilla/readability) (Apache-2.0).

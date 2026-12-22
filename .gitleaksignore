@@ -1,0 +1,2 @@
+# The PUBLIC half of the update signing key. It only checks updates and can't sign them. The private half is never in this repo.
+4e656975036cd8049531989ab224243291b98614:src/update-key.pub.json:generic-api-key:1

@@ -5,7 +5,7 @@
   for (const sp of S.spaces) { track.append(buildSpace(sp)); sp.tabs = sp.tabs.map(o => { const t = makeTab({ ...o, space: sp.id }); t.last = Date.now(); T.set(t.id, t); return t.id; }); if (sp.split && !(T.has(sp.split.a) && T.has(sp.split.b))) sp.split = null; if (!T.has(sp.active)) sp.active = null; syncSpace(sp); }
   if (!space()) S.cur = S.spaces[0].id; document.documentElement.style.setProperty('--sw', S.sideW + 'px'); pushSettings(); if (S.collapsed) { document.body.classList.add('collapsed'); glide.trafficLights(false); }
   glide.update().then(Update.on);
-  greet(); paintShortcuts(); for (const t of visible()) if (t.url) ensureView(t); track.classList.add('live'); goSpace(S.cur, true); paintAll(); booted = true; if (!PRIVATE) await Assist.begin();
+  greet(); paintShortcuts(); for (const t of visible()) if (t.url) ensureView(t); track.classList.add('live'); goSpace(S.cur, true); paintAll(); booted = true; if (!PRIVATE) { await Assist.begin(); await Notes.start(); }
   for (const u of INFO.urls || []) openTab(u); const wait = PRIVATE ? ($('#intro').remove(), 0) : intro();
   anim($('.start-in'), [{ opacity: 0, transform: 'translateY(-48%)' }, { opacity: 1, transform: 'translateY(-54%)' }], 900, SOFT, { delay: wait, fill: 'backwards' }); $$('.space.space').forEach(e => $$('.tab,.newtab,.space-h', e).forEach((x, i) => anim(x, [{ opacity: 0, transform: 'translateX(-18px)' }, { opacity: 1, transform: 'none' }], 560, SOFT, { delay: wait + i * 26, fill: 'backwards' }))); if (S.aiOpen) Assist.toggle(true); focusPage(); setTimeout(() => S.spaces.forEach(paintHl), 50);
 })();

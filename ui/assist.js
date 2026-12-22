@@ -2,10 +2,10 @@
 /* The assistant: a panel on the right that chats and works the browser. The thinking and the rules live in src/assistant.js; this is what you see. */
 
 // Markdown to elements. Everything goes in as text, so nothing the model or a page writes can become code.
-function md(src) {
+function md(src, o = {}) {
   const out = [], L = src.replace(/\r/g, '').split('\n'); let i = 0;
-  const inline = s => { const n = []; const re = /`([^`]+)`|\*\*([^*]+?)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])|(?<![\w*])[*_]([^*_\n]+?)[*_](?![\w*])/g; let at = 0, m;
-    while ((m = re.exec(s))) { if (m.index > at) n.push(s.slice(at, m.index)); at = re.lastIndex; if (m[1]) n.push(h('code', {}, m[1])); else if (m[2]) n.push(h('b', {}, ...inline(m[2]))); else if (m[3] || m[5]) { const u = m[4] || m[5]; n.push(h('a', { 'data-tip': pretty(u).slice(0, 80), onclick: e => openTab(u, { how: MOD(e) ? 'background' : 'foreground' }) }, m[3] || pretty(u).slice(0, 60))); } else n.push(h('em', {}, m[6])); }
+  const inline = s => { const n = []; const re = /`([^`]+)`|\*\*([^*]+?)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])|(?<![\w*])[*_]([^*_\n]+?)[*_](?![\w*])|==([^=\n]+?)==|\[(\d{1,2}:\d{2}(?::\d{2})?)\](?!\()/g; let at = 0, m;
+    while ((m = re.exec(s))) { if (m.index > at) n.push(s.slice(at, m.index)); at = re.lastIndex; if (m[1]) n.push(h('code', {}, m[1])); else if (m[2]) n.push(h('b', {}, ...inline(m[2]))); else if (m[3] || m[5]) { const u = m[4] || m[5]; n.push(h('a', { 'data-tip': pretty(u).slice(0, 80), onclick: e => openTab(u, { how: MOD(e) ? 'background' : 'foreground' }) }, m[3] || pretty(u).slice(0, 60))); } else if (m[6]) n.push(h('em', {}, m[6])); else if (m[7]) n.push(...(o.mark ? [h('mark', {}, ...inline(m[7]))] : [m[0]])); else n.push(o.time ? o.time(m[8]) : m[0]); }
     if (at < s.length) n.push(s.slice(at)); return n; };
   const item = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/, cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
   while (i < L.length) {
@@ -54,7 +54,7 @@ const Assist = (() => {
   function list(e) { const row = c => h('div.li', { onclick: ev => { if (!ev.target.closest('.ib')) { hidePop(); load(c); } } }, h('div.tx', {}, h('b', {}, c.title || 'New chat'), h('span', {}, new Date(c.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))), h('button.ib', { 'aria-label': 'Delete chat', onclick: ev => { chats.splice(chats.indexOf(c), 1); store(); ev.currentTarget.parentElement.remove(); if (c === chat) fresh(); } }, icon('trash-2').firstChild)); pop(e.currentTarget, h('h4.pop-t', {}, 'Chats'), ...(chats.length ? chats.map(row) : [h('p.empty', {}, 'Your chats show up here.')])); }
 
   /* ---- drawing ---- */
-  function ideas() { const t = target(), here = !isStart(t); return [...(here ? [['scan-text', 'Sum up this page'], ['list', 'What are the most important things here?']] : [['globe', 'Open Gmail']]), ['wand-sparkles', 'Sort my tabs into spaces'], ['search', 'Find me the best sites to learn guitar'], ...(here ? [] : [['bell', 'Remind me to stretch in 30 minutes']])].slice(0, 4); }
+  function ideas() { const t = target(), here = !isStart(t); return [...(here ? [t.playing ? ['notebook-pen', '/notes'] : ['scan-text', 'Sum up this page'], ['list', 'What are the most important things here?']] : [['globe', 'Open Gmail']]), ['wand-sparkles', 'Sort my tabs into spaces'], ['search', 'Find me the best sites to learn guitar'], ...(here ? [] : [['bell', 'Remind me to stretch in 30 minutes']])].slice(0, 4); }
   function paint() {
     log.replaceChildren(); $('#ai-title').textContent = chat.title || 'Assistant';
     if (!chat.items.length) { log.append(h('div.ai-empty', {}, big.el, h('h2', {}, 'What can I do for you?'), h('p', {}, 'I can open sites, find things, read pages, fill things in and tidy your tabs. Drop in photos or files too.'), h('div.ideas', {}, ideas().map(([ic, t], i) => { const b = h('button', { onclick: () => ask(t) }, icon(ic), t); anim(b, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], 480, SOFT, { delay: 90 + i * 45, fill: 'backwards' }); return b; })), h('small', {}, 'Uses your own Claude account. Pages it reads and files you add are sent to Claude.'))); big.run(); return; }
@@ -108,7 +108,7 @@ const Assist = (() => {
   function setBusy(v) { busy = v; mark.busy(v); big.busy(v); el.classList.toggle('busy', v); if (!v) { document.body.classList.remove('acting'); $('#aicur').classList.remove('on'); } sync(); }
   function ask(text) { toggle(true); inp.value = ''; submit(text, []); }
   function submit(text, fs) {
-    text = text.trim(); if (!text && !fs.length) return; if (busy) { queue.push([text, fs]); toast('It’ll get that next', { ic: 'clock', ms: 1600 }); return; }
+    text = text.trim(); if (!text && !fs.length) return; const c = text.match(/^\/notes\b\s*([\s\S]*)$/i); if (c) { sync(); return Notes.open(Notes.parse(c[1].trim())); } if (busy) { queue.push([text, fs]); toast('It’ll get that next', { ic: 'clock', ms: 1600 }); return; }
     if (!chat.items.length) { log.replaceChildren(); chat.title = (text || fs[0].name).slice(0, 60); $('#ai-title').textContent = chat.title; } if (!chats.includes(chat)) chats.unshift(chat);
     const old = chat.items.filter(m => m.role === 'user').map(m => m.text).join('\n'), first = !chat.items.length, u = { role: 'user', text, files: fs.map(f => ({ name: f.name, thumb: f.thumb })) }, ue = userEl(u); chat.items.push(u); log.append(ue); anim(ue, [{ opacity: 0, transform: 'translateY(22px) scale(.95)' }, { opacity: 1, transform: 'none' }], 440, SPRING);
     turn = { role: 'ai', parts: [] }; chat.items.push(turn); log.append(aiEl(turn)); turn.el.append(turn.wait = h('div.think', {}, h('b'), h('b'), h('b'))); stick = true; bottom(); setBusy(true);
@@ -117,6 +117,11 @@ const Assist = (() => {
   }
   const stop = () => { queue = []; op('stop'); };
   go.onclick = () => { if (go.classList.contains('stop')) return stop(); const t = inp.value, f = files; inp.value = ''; files = []; paintFiles(); submit(t, f); };
+  /* ---- slash commands ---- */
+  const SLASH = [['/notes', 'notebook-pen', 'Take notes on what’s playing here', 'Or say how: /notes 2:00-8:30 short, focus on dates']], sl = $('#ai-slash');
+  const slash = () => { const v = inp.value, l = /^\/\w*$/.test(v) ? SLASH.filter(c => c[0].startsWith(v.toLowerCase())) : []; if (!l.length) { sl.hidden = true; return; } const was = sl.hidden; sl.hidden = false; sl.replaceChildren(...l.map(([n, ic, t, s]) => h('button.pi', { onclick: () => { inp.value = ''; sl.hidden = true; submit(n, []); } }, icon(ic), h('span', {}, h('b', {}, n), ' ' + t, h('small', {}, s))))); if (was) anim(sl, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 260); };
+  inp.addEventListener('input', slash); inp.addEventListener('blur', () => setTimeout(() => { sl.hidden = true; }, 160)); inp.addEventListener('focus', slash);
+  inp.addEventListener('keydown', e => { if (sl.hidden) return; if (e.key === 'Tab') { e.preventDefault(); inp.value = '/notes '; slash(); sync(); } if (e.key === 'Enter' && !e.shiftKey) { inp.value = '/notes'; sl.hidden = true; } if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); sl.hidden = true; } });
   inp.addEventListener('input', sync); inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (inp.value.trim() || files.length) go.click(); } if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); if (!popEl.hidden) hidePop(); else if (busy) stop(); else toggle(false); } });
   $('#ai-plus').onclick = e => popEl.hidden || popFor !== e.currentTarget ? plus(e) : hidePop(); $('#ai-new').onclick = fresh; $('#ai-chats').onclick = list; $('#ai-x').onclick = () => toggle(false); $('#b-ai').onclick = () => toggle(); $('#ai-mode').onclick = () => plus({ currentTarget: $('#ai-plus') });
 
@@ -146,6 +151,13 @@ const Assist = (() => {
   function putBack(z) { for (const [id, sp, pin] of z.t) { const t = T.get(id); if (t && space(sp)) { t.space = sp; t.pinned = pin; } } for (const [id, tabs, act, split] of z.sp) { const s = space(id); if (!s) continue; const keep = tabs.filter(x => T.get(x)?.space === id); s.tabs = [...keep, ...s.tabs.filter(x => !keep.includes(x) && T.get(x)?.space === id)]; s.active = s.tabs.includes(act) ? act : s.tabs[0] || null; s.split = split; } for (const s of S.spaces) syncSpace(s); paintAll(); save(); }
   const DO = {
     tabs: () => ({ spaces: S.spaces.map(s => ({ id: s.id, name: s.name, ...(s.id === S.cur ? { current: true } : {}), tabs: s.tabs.map(id => desc(T.get(id))) })) }),
+    async notes(a) {
+      const t = target(); if (isStart(t)) return { error: 'They are on the start page. Open the video or page first.' }; await until(() => live(t)); const p = await Notes.peek(t), sec = v => { if (v == null || v === '') return null; const m = String(v).trim().match(/^\d+(:\d{1,2}){0,2}$/); if (!m) return NaN; return m[0].split(':').reduce((n, x) => n * 60 + +x, 0); }, from = sec(a.from), to = sec(a.to), mm = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+      if (Number.isNaN(from) || Number.isNaN(to)) return { error: 'Write times like 2:30 or 1:04:10.' }; if (p.len && from >= p.len) return { error: `It is only ${mm(p.len)} long.` }; if (from != null && to != null && to <= from) return { error: 'The end has to be after the start.' };
+      const up = v => v && v[0].toUpperCase() + v.slice(1), o = { ...(from != null || to != null ? { from: from || 0, to } : {}), ...(a.last_minutes ? { last: a.last_minutes * 60 } : {}), ...(a.amount ? { amount: up(a.amount) } : {}), ...(a.depth ? { depth: up(a.depth) } : {}), ...(a.focus ? { focus: a.focus } : {}) }, len = p.len ? ` The video is ${mm(p.len)} long.` : '';
+      if (Notes.busy()) { if (Notes.job.rec.tab !== t.id) return { error: `Notes are still being taken on “${Notes.job.rec.title}”. Ask if they want to stop that first.` }; }
+      setTimeout(() => a.start === false ? Notes.open({ ...o, start: false }) : Notes.begin({ ...o, tab: t.id, force: true }), 50); return a.start === false ? `The settings are filled in and waiting. They press “Take notes” when ready.${len}` : `The Notes window is working on it and writes the notes itself.${len} Just say it is on it, and what you set.`;
+    },
     hosts: () => [...new Set([...HIST.map(x => hostOf(x.u)), ...S.bookmarks.map(b => hostOf(b.url)), ...S.shortcuts.map(b => hostOf(b.url)), ...[...T.values()].map(t => hostOf(t.url))].filter(Boolean))],
     async page({ tab: id, front }) { const t = tab(id); if (!t) return id ? none : { error: 'The person is on the start page. Open something first.' }; if (isStart(t)) return { error: 'That tab is on the start page. Use go_to or open_tab.' }; if (front && t !== peek && !visible().includes(t)) activate(t); if (!t.wv) ensureView(t); const ok = await until(() => t.ready && t.wcId); return ok ? { wcId: t.wcId, tab: t.id } : { error: 'The page is taking too long to load.' }; },
     open({ url, background, space: sp }) { if (sp && !space(sp)) return { error: 'No space with that id.' }; const t = openTab(url, { how: background || sp && sp !== S.cur ? 'quiet' : 'foreground', sp: sp || S.cur }); return { tab: t.id }; },

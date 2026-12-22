@@ -36,6 +36,7 @@
   <div id="zapbar" class="card" hidden><i data-i="zap"></i><span>Click anything you never want to see again</span><button>Done</button></div>
   <canvas id="dust"></canvas>
   <canvas id="fx"></canvas>
+  <div id="notes-dock" hidden role="button" aria-label="Open notes"><canvas class="wv" data-p="4"></canvas><i data-i="notebook-pen"></i><div><b></b><small></small></div><button class="ib dx" data-i="x" aria-label="Close notes"></button></div>
   <div id="linkhint"></div>
   <div id="aicur"><i data-i="mouse-pointer-2"></i><b></b></div>
 </main>
@@ -72,9 +73,18 @@
   <div id="ai-log"></div>
   <div id="ai-box"><div id="ai-files"></div><textarea id="ai-in" rows="1" placeholder="Ask or tell me to do something" spellcheck="true" aria-label="Message the assistant"></textarea>
     <div class="r"><button class="ib" id="ai-plus" data-i="plus" data-tip="Add photos, files and more"></button><button id="ai-mode"></button><span class="grow"></span><button id="ai-go" data-i="arrow-up" aria-label="Send" disabled></button></div></div>
+  <div id="ai-slash" class="card" hidden></div>
   <div id="ai-drop"><i data-i="image"></i>Drop it here</div>
   <div id="ai-grip"></div>
 </aside>
+
+<section id="notes" hidden aria-label="Notes">
+  <header><canvas class="wv" data-p="5"></canvas><i class="nt-ic" data-i="notebook-pen"></i><div id="nt-t"><b></b><small></small></div><button class="ib" id="nt-list" data-i="history" data-tip="Saved notes" aria-label="Saved notes"></button><button class="ib" id="nt-min" data-i="minus" data-tip="Minimise" aria-label="Minimise"></button><button class="ib" id="nt-max" data-i="maximize-2" data-tip="Full size" aria-label="Full size"></button><button class="ib" id="nt-x" data-i="x" data-tip="Close" aria-label="Close notes"></button></header>
+  <div id="nt-views"></div>
+  <div id="nt-body"><article id="nt-notes"></article><div id="nt-said"></div></div>
+  <footer id="nt-foot"></footer>
+  <i data-r="n"></i><i data-r="s"></i><i data-r="e"></i><i data-r="w"></i><i data-r="ne"></i><i data-r="nw"></i><i data-r="se"></i><i data-r="sw"></i>
+</section>
 
 <div id="overview" hidden><div class="ov-head"><h2></h2><span class="grow"></span><div id="ov-mode"></div><div class="ov-search"><i data-i="search"></i><input placeholder="Filter tabs" spellcheck="false" aria-label="Filter tabs"></div></div><div class="ov-grid"></div></div>
 <div id="scrim"></div>
@@ -97,6 +107,7 @@
 <script src="fx.js"></script>
 <script src="app.js"></script>
 <script src="assist.js"></script>
+<script src="notes.js"></script>
 <script src="begin.js"></script>
 </body>
 </html>

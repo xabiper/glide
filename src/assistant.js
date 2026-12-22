@@ -79,6 +79,7 @@ const TOOLS = {
   search_history: { d: 'Search pages the person visited before, and their bookmarks.', s: S({ query: str('Words to look for. Empty for the most recent.') }, ['query']), step: a => ['history', a.query ? `Searched your history for “${a.query.slice(0, 40)}”` : 'Looked at your history'], async run(a) { const r = await host.ui('history', a); for (const l of r.matchAll(/https?:\/\/\S+/g)) seenUrls.add(l[0]); return r; } },
   bookmark: { d: 'Save or remove a bookmark.', s: S({ url: str('Address'), title: str('Title'), remove: bool('True to remove it') }, ['url']), step: a => ['bookmark', a.remove ? 'Removed a bookmark' : `Bookmarked ${a.title || hostOf(a.url)}`], run: a => /^https?:/.test(a.url) ? host.ui('bookmark', a) : fail('Only web addresses.') },
   show_sites: { d: 'Show the person a set of sites as cards they can open. Use it whenever you recommend or find sites. Real addresses only, from search results or pages you read.', s: S({ sites: { type: 'array', maxItems: 8, items: S({ title: str('Site or page name'), url: str('Address'), why: str('One short line on why it is good') }, ['title', 'url', 'why']) } }, ['sites']), step: () => null, run(a) { const l = a.sites.filter(s => /^https?:\/\//.test(s.url)); for (const s of l) seenUrls.add(s.url); emit({ k: 'sites', sites: l }); return `Showing ${l.length} cards. Do not repeat the list in your answer.`; } },
+  take_notes: { d: 'Take notes on the video or audio on the page the person is looking at. Opens the Notes window, which gets the words and writes the notes. Set the part, amount and depth when they say so, and leave out what they did not mention. Call it again to redo notes with other settings.', s: S({ from: str('Start time, like 2:30 or 1:04:10'), to: str('End time, like 8:00'), last_minutes: num('Only the last so many minutes'), amount: { type: 'string', enum: ['short', 'normal', 'lots'], description: 'How much to write' }, depth: { type: 'string', enum: ['basics', 'normal', 'deep'], description: 'How deep each point goes' }, focus: str('What to focus on'), start: bool('False to only fill in the settings so the person can check them and start it') }), step: a => ['notebook-pen', a.start === false ? 'Set up notes' : 'Started taking notes'], run: a => host.ui('notes', a) },
   remember: { d: 'Keep one short fact about the person for later chats. Only things they would want kept. Never passwords or other secrets.', s: S({ fact: str('One short sentence') }, ['fact']), step: a => ['brain', 'Noted that down', a.fact], run(a) { memory = [...memory.filter(m => m !== a.fact), a.fact.slice(0, 300)].slice(-80); writeJSON('memory.json', memory); return 'Saved.'; } },
   forget: { d: 'Remove a remembered fact.', s: S({ fact: str('The fact as written') }, ['fact']), step: () => ['brain', 'Forgot that'], run(a) { const n = memory.length; memory = memory.filter(m => m !== a.fact); writeJSON('memory.json', memory); return n === memory.length ? 'There was no fact written exactly like that.' : 'Gone.'; } },
   remind: { d: 'Set a reminder. It shows as a notification while Glide is open.', s: S({ text: str('What to say'), minutes: num('Minutes from now') }, ['text', 'minutes']), step: a => ['bell', `Reminder in ${a.minutes < 90 ? a.minutes + ' min' : Math.round(a.minutes / 60) + ' h'}`], run(a) { if (a.minutes < 1 || a.minutes > 60 * 24 * 60) fail('Pick between 1 minute and 60 days.'); reminders.push({ text: a.text.slice(0, 200), at: Date.now() + a.minutes * 6e4 }); writeJSON('reminders.json', reminders); return 'Set for ' + new Date(Date.now() + a.minutes * 6e4).toString().slice(0, 21) + '. It only shows while Glide is open.'; } },
@@ -142,7 +143,7 @@ async function startProcess(o) {
   fs.writeFileSync(F('prompt.txt'), prompt(o), { mode: 0o600 });
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose', '--model', { Quick: 'haiku', Balanced: 'sonnet', Deep: 'opus' }[o.model] || 'sonnet', '--effort', o.model === 'Deep' ? 'medium' : 'low',
     '--tools', 'WebSearch', '--allowedTools', 'mcp__glide,WebSearch', '--permission-mode', 'dontAsk', '--strict-mcp-config', '--mcp-config', cfg, '--setting-sources', '', '--disable-slash-commands', '--system-prompt-file', F('prompt.txt'), ...(o.session ? ['--resume', o.session] : [])];
-  const env = { ...process.env, MCP_TOOL_TIMEOUT: '1800000' }; for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT|GLIDE_|ELECTRON_)/.test(k)) delete env[k];
+  const env = cleanEnv({ MCP_TOOL_TIMEOUT: '1800000' });
   const js = /\.[cm]?js$/.test(exe); if (js) env.ELECTRON_RUN_AS_NODE = '1';
   me.proc = spawn(js ? process.execPath : exe, js ? [exe, ...args] : args, { cwd: F('room'), env, windowsHide: true, stdio: 'pipe' });
   me.proc.stdin.on('error', () => {}); me.proc.stderr.on('data', d => { me.err = (me.err + d).slice(-2000); });
@@ -151,6 +152,22 @@ async function startProcess(o) {
   me.proc.on('error', e => gone(e.message)); me.proc.on('close', () => gone());
   return me;
 }
+const cleanEnv = extra => { const env = { ...process.env, ...extra }; for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT|GLIDE_|ELECTRON_)/.test(k)) delete env[k]; return env; };
+// One answer to one text, with no tools: it can only write. Used for notes.
+function once({ model, system, text, session, onText }) {
+  let proc = null; const done = new Promise((res, rej) => {
+    const exe = findClaude(); if (!exe) return rej(new Error('setup')); fs.mkdirSync(F('room'), { recursive: true }); fs.writeFileSync(F('writer.txt'), system, { mode: 0o600 });
+    const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose', '--model', { Quick: 'haiku', Balanced: 'sonnet', Deep: 'opus' }[model] || 'sonnet', '--effort', model === 'Deep' ? 'medium' : 'low', '--tools', '', '--permission-mode', 'dontAsk', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--system-prompt-file', F('writer.txt'), ...(session ? ['--resume', session] : [])];
+    const js = /\.[cm]?js$/.test(exe), env = cleanEnv(); if (js) env.ELECTRON_RUN_AS_NODE = '1'; let buf = '', err = '', all = '', sid = null, end = null;
+    proc = spawn(js ? process.execPath : exe, js ? [exe, ...args] : args, { cwd: F('room'), env, windowsHide: true, stdio: 'pipe' }); proc.stdin.on('error', () => {}); proc.on('error', rej); proc.stderr.on('data', d => { err = (err + d).slice(-2000); });
+    proc.stdout.setEncoding('utf8'); proc.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(l); } catch { continue; }
+      if (m.session_id) sid = m.session_id; if (m.type === 'stream_event' && m.event.delta?.type === 'text_delta') { all += m.event.delta.text; onText(m.event.delta.text); }
+      if (m.type === 'rate_limit_event') { const w = m.rate_limit_info?.unifiedWindows?.seven_day?.utilization; if (Number.isFinite(w)) emit({ k: 'usage', week: w }); } if (m.type === 'result') { end = m; proc.stdin.end(); } } });
+    proc.on('close', () => { writers.delete(proc); if (end && !end.is_error) return res({ text: all || String(end.result || ''), session: sid }); const why = String(end?.result || end?.errors?.join(' ') || err || 'It stopped unexpectedly.'), e = new Error(/no conversation/i.test(why) ? 'gone' : friendly(why)); rej(e); });
+    writers.add(proc); proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n');
+  }); return { done, stop: () => proc?.kill() };
+}
+const writers = new Set();
 const friendly = t => /log ?in|authenticat|oauth|api key|401/i.test(t) ? 'signin' : /limit/i.test(t) ? 'You’ve reached your Claude usage limit for now. ' + t.slice(0, 200) : /overloaded|529|503/i.test(t) ? 'Claude is busy right now. Try again in a minute.' : /ENOTFOUND|network|connect/i.test(t) ? 'Can’t reach Claude. Check your internet.' : t.slice(0, 300);
 function onLine(me, m) {
   if (m.session_id && m.type !== 'result') me.session = m.session_id;
@@ -164,7 +181,8 @@ function onLine(me, m) {
 }
 
 module.exports = {
-  start(h) { host = h; app.on('will-quit', stopProcess); setInterval(() => { const due = reminders.filter(r => r.at <= Date.now()); if (!due.length) return; reminders = reminders.filter(r => r.at > Date.now()); writeJSON('reminders.json', reminders); for (const r of due) { emit({ k: 'reminder', text: r.text }); if (Notification.isSupported() && !process.env.GLIDE_TEST) new Notification({ title: 'Reminder', body: r.text }).show(); } }, 5000).unref(); },
+  once,
+  start(h) { host = h; app.on('will-quit', () => { stopProcess(); for (const p of writers) p.kill(); }); setInterval(() => { const due = reminders.filter(r => r.at <= Date.now()); if (!due.length) return; reminders = reminders.filter(r => r.at > Date.now()); writeJSON('reminders.json', reminders); for (const r of due) { emit({ k: 'reminder', text: r.text }); if (Notification.isSupported() && !process.env.GLIDE_TEST) new Notification({ title: 'Reminder', body: r.text }).show(); } }, 5000).unref(); },
   info: () => ({ found: !!findClaude(), memory, reminders }),
   setMemory(m) { memory = m.filter(x => typeof x === 'string').slice(0, 80); writeJSON('memory.json', memory); },
   async send(o) { // { text, blocks, model, terminal, session, name, history }

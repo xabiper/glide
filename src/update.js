@@ -81,6 +81,7 @@ module.exports = {
   start(fn) {
     listen = fn; app.on('will-quit', apply);
     // Leftovers from earlier updates. Only this folder, which only Glide writes to.
-    fs.promises.rm(DIR, { recursive: true, force: true }).catch(() => {}).then(() => { setTimeout(check, process.env.GLIDE_UPDATE_BASE ? 500 : 12e3); setInterval(check, 3 * 36e5).unref(); });
+    fs.promises.rm(DIR, { recursive: true, force: true }).catch(() => {}).then(() => { setTimeout(check, process.env.GLIDE_UPDATE_BASE ? 500 : 12e3); setInterval(check, 30 * 6e4).unref(); });
+    let last = Date.now(); app.on('browser-window-focus', () => { if (Date.now() - last > 10 * 6e4) { last = Date.now(); check(); } }); // coming back to Glide looks again
   },
 };

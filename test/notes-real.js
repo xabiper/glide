@@ -1,0 +1,7 @@
+// Real YouTube captions and real Claude, muted. REAL_CLAUDE=1 node test/all.mjs notes-real   (VIDEO=id)
+module.exports = async ({ js, shot, ok, wait, guest }) => {
+  const until = async (c, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(c)) return true; await wait(150); } return false; }; await js('(S.settings.intro=false)'); await wait(1500);
+  await js(`openTab('https://www.youtube.com/watch?v=${process.env.VIDEO || 'aircAruvnKk'}')`); await until('active().ready && !active().loading', 15000); await wait(3500); const t0 = Date.now(); await js(`(Notes.begin(${process.env.OPT || ''}),0)`);
+  ok('gets the captions', await until(`Notes.cur.src==='captions'`, 28000)); console.log('captions after', ((Date.now() - t0) / 1000).toFixed(1), 's', await js('[Notes.cur.lines.length, Notes.cur.lines.at(-1)?.at, Notes.cur.info?.by, Notes.cur.title]')); console.log('cc left on:', await (await guest()).executeJavaScript(`document.querySelector('.ytp-subtitles-button')?.getAttribute('aria-pressed')`));
+  await wait(9000); await shot('writing'); ok('real notes', await until(`Notes.job.phase==='done'&&!!Notes.cur.md`, 50000)); console.log('done after', ((Date.now() - t0) / 1000).toFixed(1), 's'); await wait(900); await shot('done'); console.log(await js('Notes.cur.md')); console.log('part:', await js(`[Notes.cur.opt.from,Notes.cur.opt.to,Notes.cur.len,$('.from').textContent]`)); await js(`$('#nt-max').click()`); await wait(700); await js(`$('#nt-notes').scrollTop=500`); await shot('full');
+};

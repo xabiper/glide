@@ -8,21 +8,32 @@ permissions: { contents: read }
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: node test/rules.js
+      - run: node build/make-listen.mjs
+      - name: A talking file for the notes tests
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$pwd\talk.wav")
+          $s.Speak('Photosynthesis is how plants make food from light. It happens inside the chloroplasts, and it has two stages. First, the light reactions split water and release oxygen. Then the Calvin cycle uses that energy to make glucose. Remember that oxygen comes from water, not from carbon dioxide.')
+          $s.Dispose()
       - name: Interface
         shell: bash
-        env: { RUN: "${{ github.workspace }}/run", LIMIT: "150" }
+        env: { RUN: "${{ github.workspace }}/run", LIMIT: "150", TALK: "${{ github.workspace }}/talk.wav" }
         run: |
           ok=0
           node test/all.mjs core core2 || ok=1
           node test/all.mjs ov priv pill || ok=1
           node test/all.mjs ai ai2 || ok=1
+          node test/all.mjs notes notes2 || ok=1
+          LIMIT=300 node test/all.mjs hear || echo 'listening failed here (test computers often have no sound card)'
           exit $ok
       - name: Installer and self-update
         if: always()

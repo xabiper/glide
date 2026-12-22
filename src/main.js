@@ -10,11 +10,12 @@ const MAC = process.platform === 'darwin', WIN = process.platform === 'win32';
 if (process.env.GLIDE_DATA) app.setPath('userData', process.env.GLIDE_DATA);
 app.setName('Glide');
 if (WIN) app.setAppUserModelId('local.glide.browser');
-if (process.env.GLIDE_TEST) app.commandLine.appendSwitch('mute-audio'); // tests stay silent
+if (process.env.GLIDE_TEST && !app.isPackaged) process.on('uncaughtException', e => { console.log('THREW', e.stack); process.exit(1); });
+if (process.env.GLIDE_TEST && !process.env.GLIDE_HEAR) app.commandLine.appendSwitch('mute-audio'); // tests stay silent
 // Present as the Chromium version we really are, without app tokens that make sites serve broken pages.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
-const update = require('./update'), assistant = require('./assistant');
+const update = require('./update'), assistant = require('./assistant'), notes = require('./notes');
 const MAIN_PARTITION = 'persist:glide';
 const DATA = app.getPath('userData');
 const F = n => path.join(DATA, n);
@@ -354,6 +355,13 @@ const ASSIST = {
   reply: a => { uiCalls.get(a.id)?.(a.r); }, loadChats: () => readJSON('assistant/chats.json', []), saveChats: c => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/chats.json', c); },
 };
 handle('assist', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(ASSIST, op)) throw new Error('not allowed'); return ASSIST[op](a); });
+notes.start(m => mainShell()?.win.webContents.send('ev', m));
+const NOTES = {
+  begin(o, s) { const wc = guestOf(s, o.wcId); if (!wc) throw new Error('no page'); notes.begin({ wc, id: String(o.id), hear: !!o.hear, from: Number.isFinite(o.from) ? o.from : null, to: Number.isFinite(o.to) ? o.to : null }).catch(e => console.error('notes:', e.message)); }, finish: () => notes.finish(), drop: () => notes.drop(), write: o => notes.write(o), cancel: () => notes.cancel(), pdf: o => notes.pdf(o),
+  peek: (o, s) => { const wc = guestOf(s, o.wcId); return wc ? notes.peek(wc) : {}; },
+  seek: (o, s) => { const wc = guestOf(s, o.wcId); return wc ? notes.seek(wc, o.t) : false; }, show: f => notes.show(String(f)), load: () => readJSON('assistant/notes.json', []), save: l => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/notes.json', l); },
+};
+handle('notes', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(NOTES, op)) throw new Error('not allowed'); return NOTES[op](a, s); });
 handle('winButton', (s, b) => { const w = s.win; if (b === 'min') w.minimize(); if (b === 'max') w.isMaximized() ? w.unmaximize() : w.maximize(); if (b === 'close') w.close(); });
 handle('update', () => update.status);
 handle('checkUpdate', () => update.check());
@@ -384,7 +392,7 @@ function buildMenu() {
     { label: 'Glide', submenu: !MAC ? [c('Settings…', 'Cmd+,', 'settings'), { role: 'quit' }] : [{ role: 'about' }, c('Check for Updates…', undefined, 'check-update'), { type: 'separator' }, c('Settings…', 'Cmd+,', 'settings'), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
     { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'New Private Window', accelerator: 'Cmd+Shift+N', click: () => createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Print…', 'Cmd+P', 'print')] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, c('Copy Page Link', 'Cmd+Shift+C', 'copy-link'), c('Find on Page', 'Cmd+F', 'find'), c('Find Next', 'Cmd+G', 'find-next'), c('Find Previous', 'Cmd+Shift+G', 'find-prev')] },
-    { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
+    { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Take Notes', 'Cmd+Shift+Y', 'notes'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
     { label: 'History', submenu: [c('Back', 'Cmd+[', 'back'), c('Forward', 'Cmd+]', 'forward'), ...(MAC ? [] : [c('Back', 'Alt+Left', 'back'), c('Forward', 'Alt+Right', 'forward'), c('Reload', 'F5', 'reload')]), { type: 'separator' }, c('Library', 'Cmd+Y', 'library'), c('Downloads', 'Cmd+Shift+J', 'downloads')] },
     { label: 'Tabs', submenu: [c('Next Tab', 'Ctrl+Tab', 'next-tab'), c('Previous Tab', 'Ctrl+Shift+Tab', 'prev-tab'), { type: 'separator' }, c('Bookmark Page', 'Cmd+D', 'bookmark'), c('Pin or Unpin Tab', 'Cmd+Alt+P', 'pin'), c('Split View', 'Cmd+Shift+\\', 'split'), { type: 'separator' }, ...nums.map(n => hide(c('Tab ' + n, 'Cmd+' + n, 'tab-n', n))), ...nums.map(n => hide(c('Space ' + n, 'Ctrl+' + n, 'space-n', n)))] },
     ...(MAC ? [{ role: 'windowMenu' }] : []), // on Windows it would take Ctrl+W

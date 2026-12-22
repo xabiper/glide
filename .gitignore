@@ -14,3 +14,5 @@ build/icon.icns
 *.p12
 .npmrc
 .claude/
+src/listen/out/
+talk.wav

@@ -11,6 +11,7 @@ for (const s of [16, 32, 128, 256, 512]) for (const k of [1, 2])
   execFileSync('sips', ['-z', s * k, s * k, path.join(b, 'icon.png'), '--out', path.join(set, `icon_${s}x${s}${k === 2 ? '@2x' : ''}.png`)].map(String), { stdio: 'ignore' });
 execFileSync('iconutil', ['-c', 'icns', set, '-o', path.join(b, 'icon.icns')]);
 
+if (!process.env.GLIDE_LISTEN) await import('./make-listen.mjs');
 const [out] = await packager({
   dir: root, out: path.resolve(root, process.argv[2] || 'out/mac'), overwrite: false, ...(process.env.GLIDE_VERSION ? { appVersion: process.env.GLIDE_VERSION } : {}), name: 'Glide', platform: 'darwin', arch: 'arm64', icon: path.join(b, 'icon.icns'),
   appBundleId: 'local.glide.browser', appCategoryType: 'public.app-category.productivity', asar: true, prune: true, quiet: true,

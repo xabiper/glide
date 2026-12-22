@@ -17,6 +17,7 @@ if (publish) {
   if (git('ls-remote', '--tags', 'origin', tag)) throw new Error(`${tag} already exists, raise the version in package.json`);
 }
 const files = {}, add = (target, name) => { const b = fs.readFileSync(path.join(ship, name)); files[target] = { name, size: b.length, sha512: crypto.createHash('sha512').update(b).digest('hex') }; };
+await import('./make-listen.mjs'); process.env.GLIDE_LISTEN = 'done'; // once, before both builds copy it
 const mac = async () => { const o = path.join(out, 'mac'); await sh('node', ['build/pack.mjs', o]); await sh('ditto', ['-c', '-k', '--keepParent', path.join(o, 'Glide-darwin-arm64/Glide.app'), path.join(ship, 'Glide-Mac.zip')]); add('darwin-arm64', 'Glide-Mac.zip'); };
 const win = async () => { const o = path.join(out, 'win'); await sh(process.platform === 'win32' ? 'npx' : 'node_modules/.bin/electron-builder', [...(process.platform === 'win32' ? ['electron-builder'] : []), '--win', '--x64', '--config', 'build/builder.cjs', ...(V !== pkg.version ? [`--config.extraMetadata.version=${V}`] : [])], { GLIDE_OUT: o }); fs.copyFileSync(path.join(o, 'Glide-Setup.exe'), path.join(ship, 'Glide-Setup.exe')); add('win32-x64', 'Glide-Setup.exe'); };
 await Promise.all([only !== 'win' && mac(), only !== 'mac' && win()]);
