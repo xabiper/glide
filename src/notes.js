@@ -33,10 +33,10 @@ const CAPTIONS = `(async()=>{
     const get=async u=>{try{const x=new URL(u,location.href);if(x.origin!==location.origin)return null;x.searchParams.set('fmt','json3');const j=await(await fetch(x)).json();return j.events.filter(e=>e.segs).map(e=>[e.tStartMs/1000,e.segs.map(s=>s.utf8).join('')])}catch{return null}};
     let l=await get(pick.baseUrl);
     if(!l?.length){
-      const panels=()=>[...document.querySelectorAll('ytd-engagement-panel-section-list-renderer')].filter(p=>/transcript/i.test(p.getAttribute('target-id')||'')),segs=()=>panels().flatMap(p=>[...p.querySelectorAll('ytd-transcript-segment-renderer,transcript-segment-view-model')]);
+      const SEG='ytd-transcript-segment-renderer,transcript-segment-view-model',panels=()=>[...document.querySelectorAll('ytd-engagement-panel-section-list-renderer')].filter(p=>p.querySelector(SEG)),segs=()=>{const p=panels();return[...(p.find(x=>/EXPANDED/.test(x.getAttribute('visibility')||''))||p[0])?.querySelectorAll(SEG)||[]]};
       const had=segs().length,B=()=>document.querySelector('ytd-video-description-transcript-section-renderer button');for(let i=0;i<30&&!had&&!B();i++)await wait(120);const b=B();
       if(!had&&b){b.click();for(let i=0;i<55&&!segs().length;i++)await wait(120);await wait(250)}
-      l=segs().map(s=>{const t=s.querySelector('[class$=Timestamp],.segment-timestamp')?.textContent.trim()||'',x=s.querySelector('[role=text],.segment-text')?.textContent||'';return/^[\\d:]+$/.test(t)?[t.split(':').reduce((a,n)=>a*60+ +n,0),x]:null}).filter(Boolean);
+      l=segs().map(s=>{const t=s.querySelector('[class*=ModelTimestamp],.segment-timestamp')?.textContent.trim()||'',x=s.querySelector('[role=text],.segment-text')?.textContent||'';return/^[\\d:]+$/.test(t)?[t.split(':').reduce((a,n)=>a*60+ +n,0),x]:null}).filter(Boolean);
       if(!had&&b)for(const p of panels())if(/EXPANDED/.test(p.getAttribute('visibility')||''))p.querySelector('#visibility-button button,button[aria-label^=Close]')?.click();
     }
     if(!l?.length&&!yt.classList.contains('ad-showing')){
@@ -95,7 +95,10 @@ async function seek(wc, t) { const s = await media(wc); if (s) await inFrame(s.f
 /* ---------- writing ---------- */
 const AMOUNT = { Short: 'How much: short. Only the essentials, about 5 to 8 bullets in total including the key points. At most two sections besides Key points, and no Words to know unless a word is vital.', Normal: 'How much: normal.', Lots: 'How much: a lot. Cover everything of substance, section by section, including examples, smaller facts and side points that teach something.' };
 const DEPTH = { Basics: 'How deep: basics. Write for someone new to this: the main ideas in everyday words, each new term explained right away, no side details.', Normal: 'How deep: normal.', Deep: 'How deep: deep. Explain how and why, not only what: the reasoning, examples, numbers, formulas, exceptions and how the ideas connect. Bullets may be two or three sentences.' };
-const wishes = o => [AMOUNT[o.amount], DEPTH[o.depth], o.focus && `The person asked for this in particular: ${clean(o.focus, 500)}`].filter(Boolean).join('\n');
+// A set number of notes: one bullet is one note.
+const howMany = n => `How many: exactly ${n} ${n === 1 ? 'note' : 'notes'}. One note is one bullet ("- "), and every bullet counts, also the ★ ones, so the whole answer has exactly ${n} ${n === 1 ? 'bullet' : 'bullets'}. ${n <= 6 ? 'Put them all under Key points, and leave out the other sections.' : 'Key points come first, the rest go in the sections.'} No tables, numbered lists or Words to know. Choose what matters most, let each bullet say something different, and count them before you answer. If what was said can't fill ${n} without padding or making things up, write as many as it can and end with one line in *italics* that says so.`;
+const countOf = o => { const n = Math.round(num(o?.count)); return n > 0 ? Math.min(n, 100) : 0; }, tally = md => (md.match(/^\s*(?:[-*•]\s|\d+[.)]\s|★)/gm) || []).length, saysSo = md => /^[*_][^*_\s].*[*_]$/.test(md.trim().split('\n').at(-1).trim());
+const wishes = o => [countOf(o) ? howMany(countOf(o)) : AMOUNT[o.amount], DEPTH[o.depth], o.focus && `The person asked for this in particular: ${clean(o.focus, 500)}`].filter(Boolean).join('\n');
 const clock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 const SYSTEM = `You write notes for a person from the words of a video, lesson, talk, podcast or call they had open in their browser. You get the words with times, and some details about the page.
 
@@ -108,7 +111,7 @@ Good notes
 Format, in Markdown
 - First line: # and a short title for the topic.
 - Then one to three plain sentences that sum it up.
-- ## Key points: two to six bullets, each starting with "★ ". These are the things to remember if they remember nothing else.
+- ## Key points: two to six bullets, each starting with "★ ". These are the things to remember if they remember nothing else. When the person asks for a set number of notes, that number comes first.
 - Then sections with short ## headings in the order things came up, with short bullets. Use a table or numbered steps where that is clearer.
 - If special words came up, end with ## Words to know: **word**: what it means.
 - Mark the most important words with ==double equals==: at most one short phrase per bullet, and only in about a third of the bullets.
@@ -124,9 +127,16 @@ function material(o) {
 }
 async function write(o) { // { id, lines, info, title, url, src, focus, model, session, md, ask }
   writing?.stop(); const run = async session => {
-    const text = session ? o.ask : `${material(o)}\n\n${o.live ? 'It is still going, so these are the notes so far. ' : ''}${wishes(o.opt || {})}\n${o.ask ? `<notes>\n${o.md}\n</notes>\n\nThe person says: ${clean(o.ask, 2000)}` : 'Write the notes.'}`;
+    const text = session ? o.ask : `${material(o)}\n\n${o.live ? 'It is still going, so these are the notes so far. ' : ''}${wishes({ ...o.opt, ...(o.ask ? { count: 0 } : {}) })}\n${o.ask ? `<notes>\n${o.md}\n</notes>\n\nThe person says: ${clean(o.ask, 2000)}` : 'Write the notes.'}`;
     const w = writing = assistant.once({ model: o.model, system: SYSTEM, text, session, onText: t => { if (writing === w) tell({ id: o.id, k: 'md', text: t }); } });
-    try { const r = await w.done; if (writing === w) { writing = null; tell({ id: o.id, k: 'written', text: r.text, session: r.session }); } }
+    try {
+      let r = await w.done; const n = o.ask ? 0 : countOf(o.opt);
+      for (let i = 0; n && i < 2 && writing === w; i++) { // the number has to be right, so count it and send it back if it isn't
+        const has = tally(r.text), off = Math.abs(has - n); if (!off || !r.session || has < n && saysSo(r.text)) break; tell({ id: o.id, k: 'counting' });
+        const f = assistant.once({ model: o.model, system: SYSTEM, session: r.session, onText: () => {}, text: `That has ${has} notes, but the person asked for exactly ${n}. Give the full notes again with exactly ${n} bullets in total: ${has > n ? `merge or leave out the ${has - n} least important` : `add ${n - has} more that were really said`}, and keep the rest as it is. ${has < n ? "If there really isn't more worth noting, keep what you have and end with one line in *italics* that says so. " : ''}Only the notes, nothing about this message.` });
+        w.stop = f.stop; const r2 = await f.done.catch(() => null); if (!r2) break; if (Math.abs(tally(r2.text) - n) <= off) r = r2; else break;
+      }
+      if (writing === w) { writing = null; tell({ id: o.id, k: 'written', text: r.text, session: r.session }); } }
     catch (e) { if (writing !== w) return; if (e.message === 'gone' && session) return run(null); writing = null; tell({ id: o.id, k: 'failed', error: e.message }); }
   }; run(o.ask ? o.session : null);
 }
@@ -144,6 +154,6 @@ async function pdf({ title, html }) {
 }
 
 module.exports = {
-  start(fn) { tell = m => fn({ type: 'notes', ...m }); }, begin, drop, seek, peek, write, pdf, finish: () => job?.finish?.(), cancel() { const w = writing; writing = null; w?.stop(); },
+  CAPTIONS, start(fn) { tell = m => fn({ type: 'notes', ...m }); }, begin, drop, seek, peek, write, pdf, finish: () => job?.finish?.(), cancel() { const w = writing; writing = null; w?.stop(); },
   show: f => { if (!process.env.GLIDE_TEST) shell.showItemInFolder(f); },
 };

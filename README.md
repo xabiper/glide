@@ -48,7 +48,7 @@ Glide asks before it clicks anything that looks like it sends, buys, deletes or 
 
 ## Notes
 
-Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson or podcast. A small window opens on top of the page. It uses the video's captions when there are some; otherwise it listens to the page and turns speech into text on your own computer with [Whisper](https://huggingface.co/onnx-community/whisper-base) (a one-time download of about 100 MB). Only the words are sent to Claude, which writes the notes. Record calls only if everyone on them is fine with it.
+Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson or podcast. A small window opens on top of the page. It uses the video's captions when there are some; otherwise it listens to the page and turns speech into text on your own computer with [Whisper](https://huggingface.co/onnx-community/whisper-base) (a one-time download of about 100 MB). Only the words are sent to Claude, which writes the notes. You choose the part, how deep the notes go, and how much: short, normal, lots or an exact number, like `/notes 2:00-8:30, 10 notes, focus on dates`. Record calls only if everyone on them is fine with it.
 
 ## Google accounts
 
