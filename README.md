@@ -1,18 +1,20 @@
 # Glide
 
-A calm, quick web browser with ten living start pages, a 3D tab wall and a built-in assistant. Made with Electron.
+A calm, quick web browser with ten living start pages, a 3D tab wall and a built-in assistant. Made with Electron. Free and [open source](LICENSE).
 
 ## Get it
 
 - **Windows 10 or 11:** [Glide-Setup.exe](https://github.com/xabiper/glide/releases/latest/download/Glide-Setup.exe)
 - **Mac with an Apple chip (M1 or newer):** [Glide-Mac.dmg](https://github.com/xabiper/glide/releases/latest/download/Glide-Mac.dmg). Open it and drag Glide onto Applications.
 
-**Your computer will warn you the first time.** Glide isn't signed with a paid Apple or Microsoft certificate yet, so they can't tell who made it. The code is all here if you want to check it or build it yourself.
+**Your computer will warn you the first time.** Glide isn't signed with an Apple or Windows certificate yet, so they can't tell who made it. The code is all here if you want to check it or build it yourself.
 
 - **Windows:** *Windows protected your PC* appears. Choose *More info*, then *Run anyway*. If Smart App Control is on, Windows may block it completely.
 - **Mac:** try to open Glide once, then go to *System Settings > Privacy & Security*, scroll down and choose *Open Anyway*.
 
 Only download Glide from this page.
+
+**To uninstall:** on Windows, go to *Settings > Apps > Installed apps*, find Glide and choose *Uninstall*. On a Mac, drag Glide from Applications to the Bin. [What stays behind](PRIVACY.md#removing-your-data).
 
 After that Glide updates itself. When a new version is ready, a button appears at the top of the sidebar. Click it, or just close Glide and open it again.
 
@@ -30,6 +32,21 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 
 Glide lists the Google accounts you sign in to on the new tab page, so you can open Gmail, YouTube, Drive or Classroom as the right one. Only the address, name and picture are kept, on your computer. Passwords are never saved.
 
+## Privacy
+
+Glide has no tracking and no server of its own. It does contact a few services, for example for updates and search suggestions. [The privacy policy](PRIVACY.md) lists them all, and which ones you can turn off.
+
+## Code signing policy
+
+Glide's downloads are not signed with a Windows or Apple certificate yet. When that changes, this section will say who provides the certificate.
+
+- **Committers and reviewers:** [xabiper](https://github.com/xabiper)
+- **Approvers:** [xabiper](https://github.com/xabiper)
+- Changes from anyone else are reviewed by a committer before they go in, and every release is approved by hand.
+- **Privacy policy:** [PRIVACY.md](PRIVACY.md)
+
+Glide checks its own updates with a separate key, described below.
+
 ## Working on it
 
 ```
@@ -42,4 +59,8 @@ node build/release.mjs --publish  # build and release (needs the signing key)
 
 Glide looks for new releases by itself, downloads them in the background and shows a button at the top. Click it, or close and reopen Glide, to install. Updates are signed. The private key is not in this repository, and Glide refuses any update without a valid signature.
 
-Icons by [Lucide](https://lucide.dev) (ISC). Ad blocking by [Ghostery](https://github.com/ghostery/adblocker) (MPL-2.0). Reader view by [Mozilla Readability](https://github.com/mozilla/readability) (Apache-2.0).
+## Licence
+
+Glide is under the [MIT licence](LICENSE): you can use, change and share it, as long as you keep the licence text with it. The parts below have their own licences, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+Icons by [Lucide](https://lucide.dev) (ISC). Ad blocking by [Ghostery](https://github.com/ghostery/adblocker) (MPL-2.0). Reader view by [Mozilla Readability](https://github.com/mozilla/readability) (Apache-2.0). Speech to text by [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).

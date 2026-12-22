@@ -4,6 +4,7 @@
   "version": "3.3.0",
   "private": true,
   "author": "xabiper",
+  "license": "MIT",
   "homepage": "https://github.com/xabiper/glide",
   "description": "Glide, a calm and quick web browser",
   "main": "src/main.js",

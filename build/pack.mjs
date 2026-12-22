@@ -14,7 +14,8 @@ execFileSync('iconutil', ['-c', 'icns', set, '-o', path.join(b, 'icon.icns')]);
 if (!process.env.GLIDE_LISTEN) await import('./make-listen.mjs');
 const [out] = await packager({
   dir: root, out: path.resolve(root, process.argv[2] || 'out/mac'), overwrite: false, ...(process.env.GLIDE_VERSION ? { appVersion: process.env.GLIDE_VERSION } : {}), name: 'Glide', platform: 'darwin', arch: 'arm64', icon: path.join(b, 'icon.icns'),
-  appBundleId: 'local.glide.browser', appCopyright: 'Made by xabiper. Source: github.com/xabiper/glide', appCategoryType: 'public.app-category.productivity', asar: true, prune: true, quiet: true,
+  appBundleId: 'local.glide.browser', appCopyright: 'Copyright (c) 2026 xabiper. MIT licence. Source: github.com/xabiper/glide', appCategoryType: 'public.app-category.productivity', asar: true, prune: true, quiet: true,
+  extraResource: ['LICENSE', 'THIRD-PARTY-NOTICES.txt', 'node_modules/electron/dist/LICENSES.chromium.html'].map(f => path.join(root, f)),
   ignore: p => p !== '' && !/^\/(package\.json$|src($|\/)|ui($|\/)|node_modules($|\/))/.test(p) || /\.(md|map)$/.test(p),
   protocols: [{ name: 'Web page', schemes: ['http', 'https'] }],
   extendInfo: {

@@ -1,0 +1,31 @@
+# Privacy
+
+Glide has no accounts, no ads and no tracking. The people who make Glide don't receive anything from your copy of it: there is no Glide server.
+
+## What stays on your computer
+
+Your tabs, spaces, bookmarks, history, settings, notes, assistant chats and cookies are kept on your computer. Glide also keeps the address, name and picture of the Google accounts you sign in to, so it can list them. It never saves passwords.
+
+Private windows don't save history, and their cookies are removed when you close them.
+
+## What Glide sends, and to whom
+
+| When | What is sent | To | How to turn it off |
+| --- | --- | --- | --- |
+| You open a website | What any browser sends | That website | |
+| You type in the address bar (not in private windows) | The words you type, to get search suggestions | DuckDuckGo, even if you search with another engine | Settings > Search suggestions |
+| You open a new tab | Requests for the small icons of your bookmarks and your Google picture | The websites they belong to | Remove the bookmark or account |
+| Glide starts, then every 30 minutes | A request for the newest version number, and the download if there is one | GitHub | |
+| Glide starts, if its lists are over 3 days old | A request for the ad-block lists | GitHub | |
+| You use the assistant or Notes | What you write, files you add, and what it needs for the job, such as the text or a picture of a page, your tab names and addresses, or a video's words | Anthropic, through the Claude Code app and account on your computer | Don't use them. They do nothing until you ask |
+| Notes has to listen for the first time | A request to download the speech model (about 100 MB) | Hugging Face | Only happens if you start it |
+
+As with any request on the internet, these services can see your IP address. When Notes listens to a page, the sound is turned into text on your computer and is not sent anywhere. Only the words are.
+
+Their own policies: [DuckDuckGo](https://duckduckgo.com/privacy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Anthropic](https://www.anthropic.com/legal/privacy), [Hugging Face](https://huggingface.co/privacy).
+
+## Removing your data
+
+*Settings* in Glide can clear cookies and site data. Uninstalling Glide leaves your data behind in case you come back. To remove that too, delete the `Glide` folder in `~/Library/Application Support` (Mac) or `%APPDATA%` (Windows).
+
+Questions? [Open an issue](https://github.com/xabiper/glide/issues).
