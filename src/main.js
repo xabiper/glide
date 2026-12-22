@@ -20,6 +20,7 @@ const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still 
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts');
+const { dress } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
 const DATA = app.getPath('userData');
 const F = n => path.join(DATA, n);
@@ -38,7 +39,7 @@ const guests = new Map();   // guest webContents id -> shell webContents id
 const lastInput = new Map();
 const blockedCount = new Map();
 let perms = readJSON('permissions.json', {});
-let settings = { adblock: true, allowSites: [] };
+let settings = { adblock: true, look: 'Brave', allowSites: [] };
 let pendingUrls = [];
 
 const isWeb = u => /^https?:/i.test(u);
@@ -170,6 +171,8 @@ function wheelKeys(wc, find) {
 // Keyboard sounds inside pages. Our window is only told that something was typed (and whether it was space, enter or delete), never which key.
 // Only while a text box is in use, so games and shortcuts stay quiet.
 const TEXTBOX = `(()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return !!a&&(a.isContentEditable||a.tagName==='TEXTAREA'||a.tagName==='INPUT'&&!/^(range|checkbox|radio|button|submit|file|color)$/.test(a.type)||document.designMode==='on'||a.getAttribute?.('role')==='textbox')})()`;
+const updated = process.argv.includes('--updated');
+const dressers = new Map(), dressAll = () => { for (const f of dressers.values()) f(); }; nativeTheme.on('updated', dressAll);
 function keySounds(wc, find) {
   let was = false, asked = 0; wc.on('before-input-event', (_e, i) => {
     if (!settings.keys || i.isAutoRepeat || i.meta || i.control || !/^key(Down|Up)$/.test(i.type)) return; const k = i.key === 'Enter' ? 'enter' : i.code === 'Space' ? 'space' : i.key === 'Backspace' ? 'back' : i.key?.length === 1 ? 'key' : null; if (!k) return;
@@ -183,14 +186,14 @@ function wirePage(wc, shellId) {
   const honest = (_e, url, _same, main) => { if (main === false) return; const on = signIn(url); if (on !== !!wc.honestUA) { wc.honestUA = on; wc.setUserAgent(on ? HONEST_UA : app.userAgentFallback); } };
   wc.on('will-navigate', e => honest(e, e.url)); wc.on('did-start-navigation', e => honest(e, e.url, e.isSameDocument, e.isMainFrame)); wc.on('will-redirect', e => honest(e, e.url, false, e.isMainFrame)); wc.on('did-redirect-navigation', e => honest(e, e.url, e.isSameDocument, e.isMainFrame));
   wheelKeys(wc, () => shells.get(shellId));
-  keySounds(wc, () => shells.get(shellId));
+  keySounds(wc, () => shells.get(shellId)); dressers.set(wc.id, dress(wc, () => ({ look: settings.look, dark: nativeTheme.shouldUseDarkColors })));
   guests.set(wc.id, shellId);
   lastInput.set(wc.id, 0);
   const id = wc.id;
   wc.on('input-event', (_e, input) => { if (/mouseDown|mouseUp|rawKeyDown|keyDown|gestureTap/i.test(input.type)) lastInput.set(id, Date.now()); });
   wc.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && (i.key?.length === 1 || i.key === 'Backspace')) typed.add(id); });
   wc.on('will-prevent-unload', e => e.preventDefault());
-  wc.on('destroyed', () => { typed.delete(id); guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
+  wc.on('destroyed', () => { dressers.delete(id); typed.delete(id); guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
   wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) { typed.delete(id); blockedCount.set(id, 0); flushBlocked(id); } });
   wc.on('will-navigate', (e) => { if (/^(file|javascript):/i.test(e.url)) e.preventDefault(); });
   wc.on('dom-ready', () => {
@@ -266,7 +269,7 @@ function createWindow({ isPrivate = false } = {}) {
   shells.set(wid, { win, partition, isPrivate });
   if (!MAC) { win.setMenuBarVisibility(false); for (const [n, on] of [['maximize', true], ['unmaximize', false]]) win.on(n, () => wc.send('ev', { type: 'maximized', on })); }
   if (b.max && !test) win.maximize();
-  win.once('ready-to-show', () => test ? win.showInactive() : win.show());
+  win.once('ready-to-show', () => { if (test) return win.showInactive(); win.show(); if (updated) { app.focus({ steal: true }); win.moveTop(); win.focus(); } }); // macOS opens an updated app behind the others otherwise
 
   wc.on('will-attach-webview', (e, prefs, params) => {
     // Pages never get Node, our preload bridge, or a session we did not choose.
@@ -302,6 +305,8 @@ const handle = (name, fn) => ipcMain.handle(name, (e, ...a) => {
 });
 const guestOf = (s, id) => { const wc = Number.isInteger(id) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; };
 
+// Pictures and sounds that come with Glide. The window can't fetch files itself, so it asks for them by name.
+handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|wav|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
 handle('load', s => {
   const urls = s.isPrivate ? [] : pendingUrls.splice(0);
   return { state: s.isPrivate ? null : readJSON('state.json', null), history: s.isPrivate ? [] : readJSON('history.json', []), user: os.userInfo().username, urls, version: app.getVersion(), chrome: process.versions.chrome };
@@ -309,7 +314,7 @@ handle('load', s => {
 handle('save', (s, state) => { if (!s.isPrivate) writeJSON('state.json', state); });
 handle('saveHistory', (s, h) => { if (!s.isPrivate) writeJSON('history.json', h); });
 handle('settings', (s, v) => {
-  settings.adblock = !!v.adblock; settings.keys = !!v.keys; settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
+  settings.adblock = !!v.adblock; settings.keys = !!v.keys; const was = settings.look; settings.look = v.look === 'Original' ? 'Original' : 'Brave'; if (was !== settings.look) dressAll(); settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
   if (['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
 });
 handle('suggest', async (s, q) => {

@@ -174,3 +174,5 @@ const Flow = (() => {
     burst() { waves.push({ x: W * .75, y: H * .5, t: performance.now() }); awake = performance.now() + 2200; },
   };
 })();
+// a picture that ships with Glide, ready for the graphics chip
+const picture = async n => createImageBitmap(new Blob([await glide.media(n)]), { imageOrientation: 'flipY', premultiplyAlpha: 'none' });

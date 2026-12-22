@@ -52,7 +52,8 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 
 - **Focus** (⇧⌘F, or `/focus 25 math homework`): a timer in the sidebar. It can cover the sites that pull you away until you're done, and you choose which ones.
 - **Snip** (⌥⌘S): cut out part of a page, then draw, highlight or blur something out. Copy it, save it or give it to the assistant.
-- **Sounds:** opening, closing and searching make small sounds, and typing can sound like a creamy, thocky or clicky keyboard, a typewriter or bubbles. Choose in *Settings > Sound*. Keyboard sounds are off until you pick one.
+- **Sounds:** opening, closing and searching make small sounds, and typing can sound like a creamy, thocky or clicky keyboard, a typewriter or bubbles. They are all real recordings, [free to use by anyone](ui/media/CREDITS.txt). Choose in *Settings > Sound*. Keyboard sounds are off until you pick one.
+- **Search pages:** results from Google, DuckDuckGo and Bing can look like Brave Search. Only the styling changes: the results still come from the engine you picked. Switch it off in *Settings > Look*.
 - **Sleeping tabs:** tabs you haven't used for a while rest in the background and stay how you left them. Glide may close pages you haven't typed in when many are asleep.
 
 ## Google accounts

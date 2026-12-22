@@ -12,6 +12,11 @@ for (let i = 0; i < 60 && !ws; i++) { await wait(500); try { const t = (await (a
 let st; for (let i = 0; i < 120; i++) { await wait(500); st = await js('glide.update()').catch(() => null); if (st && ['ready', 'manual', 'error'].includes(st.state)) break; } await wait(900);
 console.log('before', before, '| state', st?.state, st?.error || '', '| pill:', await js(`$('#update').textContent`));
 if (how === 'refuse') { const ok = st?.state === 'error' && ver() === before; console.log(ok ? 'ok    bad update refused:' : 'FAIL  bad update accepted', st?.error); p.kill(); srv.close(); process.exit(ok ? 0 : 1); }
+await js(`(S.settings.sounds=false,saveNow())`).catch(() => {}); // the reopened one can't be started muted
 if (how === 'click') await js(`$('#update button').click()`); else await js(`glide.winButton('close')`);
-for (let i = 0; i < 60 && !gone; i++) await wait(250); let after; for (let i = 0; i < 90; i++) { await wait(500); after = ver(); if (after.startsWith(want)) break; } await wait(3000);
-const ok = gone && after.startsWith(want); console.log(ok ? 'ok   ' : 'FAIL ', how, '| old one quit:', gone, '| after:', after); if (!ok) console.log(log.slice(-1500)); srv.close(); process.exit(ok ? 0 : 1);
+for (let i = 0; i < 60 && !gone; i++) await wait(250); let after; for (let i = 0; i < 90; i++) { await wait(500); after = ver(); if (after.startsWith(want)) break; } 
+// Is the new one open? Clicking must bring Glide back, closing must not.
+const pids = () => { try { return (WIN ? execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process Glide -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' }).Id`], { encoding: 'utf8' }) : execFileSync('/bin/ps', ['-axo', 'pid=,args='], { encoding: 'utf8' }).split('\n').filter(l => l.includes(exe) && !l.includes('update-e2e')).map(l => l.trim().split(' ')[0]).join('\n')).split(/\s+/).filter(Boolean).map(Number); } catch { return []; } };
+let open = []; for (let i = 0; i < (how === 'click' ? 90 : 16); i++) { await wait(500); open = pids(); if (open.length && how === 'click') break; } if (how === 'click') { await wait(4000); open = pids(); }
+const back = how === 'click' ? open.length > 0 : open.length === 0, ok = gone && after.startsWith(want) && back; console.log(ok ? 'ok   ' : 'FAIL ', how, '| old one quit:', gone, '| after:', after, '| open again:', open.length > 0); if (!ok) console.log(log.slice(-1500));
+try { console.log(fs.readFileSync(path.join(data, 'update.log'), 'utf8')); } catch {} for (const id of open) try { process.kill(id); } catch {} srv.close(); process.exit(ok ? 0 : 1);

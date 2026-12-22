@@ -7,7 +7,7 @@ const crypto = require('crypto'), fs = require('fs'), path = require('path');
 const REPO = require('../package.json').glideRepo, KEY = require('./update-key.pub.json').key;
 const TARGET = `${process.platform}-${process.arch}`, DIR = path.join(app.getPath('userData'), 'updates');
 const BASE = process.env.GLIDE_UPDATE_BASE || (REPO ? `https://github.com/${REPO}/releases` : ''); // signatures are checked whatever the source
-const MAC = process.platform === 'darwin';
+const MAC = process.platform === 'darwin', LOG = path.join(app.getPath('userData'), 'update.log'); // what the last updates did
 const sh = (cmd, args) => new Promise((res, rej) => execFile(cmd, args, e => e ? rej(e) : res()));
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 const appPath = () => path.resolve(process.execPath, '../../..'); // Glide.app on a Mac
@@ -65,13 +65,24 @@ async function check() {
 }
 
 // Runs after Glide has quit: swap the app, put the old one back if anything goes wrong, reopen if you clicked.
-const SWAP = `n=0; while kill -0 "$1" 2>/dev/null; do n=$((n+1)); [ $n -gt 300 ] && exit 1; sleep .1; done
-mv "$2" "$4" && { mv "$3" "$2" || mv "$4" "$2"; }
-[ "$5" = 1 ] && { if [ -n "$GLIDE_DATA" ]; then /usr/bin/open --env "GLIDE_DATA=$GLIDE_DATA" "$2"; else /usr/bin/open "$2"; fi; }; exit 0`;
+// macOS can ignore a single `open` right after an app quits and moves, so this keeps going until the new Glide is really running.
+const SWAP = `exec >>"$6" 2>&1; echo "$(date '+%F %T') closing, reopen=$5"
+n=0; while kill -0 "$1" 2>/dev/null; do n=$((n+1)); [ $n -gt 300 ] && { echo "old one never quit"; exit 1; }; sleep .1; done
+mv "$2" "$4" && { mv "$3" "$2" || { echo "swap failed, putting the old one back"; mv "$4" "$2"; }; }
+[ "$5" = 1 ] || { echo "installed"; exit 0; }
+up() { pgrep -f "^$RX( |\\$)" >/dev/null; }
+RX=$(printf '%s' "$2/Contents/MacOS/Glide" | sed 's/[][\\.*^$+?(){}|]/\\\\&/g')
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$2"
+i=0; while [ $i -lt 8 ]; do i=$((i+1))
+  if [ -n "$GLIDE_DATA" ]; then /usr/bin/open --env "GLIDE_DATA=$GLIDE_DATA" "$2" --args --updated; else /usr/bin/open "$2" --args --updated; fi; echo "open $i: $?"
+  k=0; while [ $k -lt 8 ]; do k=$((k+1)); sleep .25; if up; then sleep 1; up && { echo "running"; exit 0; }; fi; done
+done
+echo "open never worked, starting it directly"; "$2/Contents/MacOS/Glide" --updated >/dev/null 2>&1 &
+exit 0`;
 function apply() {
   if (!ready || applied) return; applied = true;
   const o = { detached: true, stdio: 'ignore' };
-  if (MAC) spawn('/bin/sh', ['-c', SWAP, 'glide-update', String(process.pid), appPath(), ready.run, path.join(ready.dir, 'old.app'), relaunch ? '1' : '0'], { ...o, cwd: '/' }).unref();
+  if (MAC) spawn('/bin/sh', ['-c', SWAP, 'glide-update', String(process.pid), appPath(), ready.run, path.join(ready.dir, 'old.app'), relaunch ? '1' : '0', LOG], { ...o, cwd: '/' }).unref();
   else spawn(ready.run, ['--updated', '/S', ...(relaunch ? ['--force-run'] : [])], o).unref();
 }
 
@@ -81,7 +92,8 @@ module.exports = {
   start(fn) {
     listen = fn; app.on('will-quit', apply);
     // Leftovers from earlier updates. Only this folder, which only Glide writes to.
-    fs.promises.rm(DIR, { recursive: true, force: true }).catch(() => {}).then(() => { setTimeout(check, process.env.GLIDE_UPDATE_BASE ? 500 : 12e3); setInterval(check, 30 * 6e4).unref(); });
+    // original-fs, because Electron's own fs treats app.asar as a folder and then can't delete it.
+    require('original-fs').promises.rm(DIR, { recursive: true, force: true }).catch(() => {}).then(() => { setTimeout(check, process.env.GLIDE_UPDATE_BASE ? 500 : 12e3); setInterval(check, 30 * 6e4).unref(); });
     let last = Date.now(); app.on('browser-window-focus', () => { if (Date.now() - last > 10 * 6e4) { last = Date.now(); check(); } }); // coming back to Glide looks again
   },
 };
