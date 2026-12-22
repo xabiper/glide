@@ -1,6 +1,6 @@
 module.exports = async ({ mods, js, cmd, shot, ok, guest, clickEl, type, key, wait, U, wc, click }) => {
   await wait(1500); await shot('start'); ok('starts on start page', await js(`$('#start').classList.contains('on')`));
-  wc.focus(); await js(`$('#start-q').focus()`); await type('18*24'); await wait(500); ok('calculator', await js(`$('#start-omni .row .t').textContent==='432'`)); await shot('start-typing'); await js(`startOmni.reset('')`);
+  wc.focus(); await js(`$('#start-q').focus()`); await type('18*24'); for (let i = 0; i < 40 && !await js(`$('#start-omni .row .t')?.textContent==='432'`); i++) await wait(150); ok('calculator', await js(`$('#start-omni .row .t')?.textContent==='432'`)); await shot('start-typing'); await js(`startOmni.reset('')`);
   await js(`navigate(active(),'${U}/')`); await wait(1500); ok('page loads', await js(`active()?.title==='Test page'`)); await shot('page');
   await clickEl('#b', mods.cmd); await wait(1200); ok('cmd-click opens background tab', await js(`space().tabs.length===2 && active().title==='Test page'`));
   await clickEl('#l', ['shift']); await wait(1500); ok('shift-click peeks', await js(`!!peek && peek.title==='Second page'`)); await shot('peek');

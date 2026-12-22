@@ -1,6 +1,6 @@
 // Windows installer (electron-builder). Installs for one user, no admin password needed.
 module.exports = {
-  appId: 'local.glide.browser', productName: 'Glide', electronVersion: require('electron/package.json').version,
+  appId: 'local.glide.browser', copyright: 'Made by xabiper. Source: github.com/xabiper/glide', productName: 'Glide', electronVersion: require('electron/package.json').version,
   directories: { output: process.env.GLIDE_OUT || 'out/win', buildResources: 'build' },
   files: ['package.json', 'src/**/*', 'ui/**/*', '!**/*.{md,map}'], asar: true, npmRebuild: false, publish: null,
   win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'build/icon.png' },

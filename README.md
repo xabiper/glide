@@ -5,9 +5,14 @@ A calm, quick web browser with living start pages, a 3D tab wall and a built-in 
 ## Get it
 
 - **Windows 10 or 11:** [Glide-Setup.exe](https://github.com/xabiper/glide/releases/latest/download/Glide-Setup.exe)
-- **Mac with an Apple chip (M1 or newer):** [Glide-Mac.zip](https://github.com/xabiper/glide/releases/latest/download/Glide-Mac.zip)
+- **Mac with an Apple chip (M1 or newer):** [Glide-Mac.dmg](https://github.com/xabiper/glide/releases/latest/download/Glide-Mac.dmg). Open it and drag Glide onto Applications.
 
-Glide isn't signed with a paid Apple or Microsoft certificate, so your computer will warn you the first time. On Windows, choose *More info*, then *Run anyway*. On a Mac, try to open it once, then go to *System Settings > Privacy & Security* and choose *Open Anyway*.
+**Your computer will warn you the first time.** Glide isn't signed with a paid Apple or Microsoft certificate yet, so they can't tell who made it. The code is all here if you want to check it or build it yourself.
+
+- **Windows:** *Windows protected your PC* appears. Choose *More info*, then *Run anyway*. If Smart App Control is on, Windows may block it completely.
+- **Mac:** try to open Glide once, then go to *System Settings > Privacy & Security*, scroll down and choose *Open Anyway*.
+
+Only download Glide from this page.
 
 After that Glide updates itself. When a new version is ready, a button appears at the top of the sidebar. Click it, or just close Glide and open it again.
 
