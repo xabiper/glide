@@ -3,7 +3,7 @@ name: Windows
 # Uses a throwaway signing key, so nothing built here can ever be a real update.
 on:
   push: { branches: [main] }
-  workflow_dispatch:
+  workflow_dispatch: { inputs: { only: { description: "Just these interface tests", default: "" } } }
 permissions: { contents: read }
 jobs:
   test:
@@ -26,18 +26,20 @@ jobs:
           $s.Dispose()
       - name: Interface
         shell: bash
-        env: { RUN: "${{ github.workspace }}/run", LIMIT: "150", TALK: "${{ github.workspace }}/talk.wav" }
+        env: { RUN: "${{ github.workspace }}/run", LIMIT: "150", TALK: "${{ github.workspace }}/talk.wav", ONLY: "${{ inputs.only }}" }
         run: |
+          if [ -n "$ONLY" ]; then node test/all.mjs $ONLY; exit; fi
           ok=0
           node test/all.mjs core core2 || ok=1
-          node test/all.mjs ov priv pill themes || ok=1
+          node test/all.mjs ov priv pill || ok=1
+          node test/all.mjs themes || ok=1
           node test/all.mjs ai ai2 || ok=1
           node test/all.mjs drag drag2 accounts || ok=1
           node test/all.mjs notes notes2 || ok=1
           LIMIT=300 node test/all.mjs hear || echo 'listening failed here (test computers often have no sound card)'
           exit $ok
       - name: Installer and self-update
-        if: always()
+        if: always() && !inputs.only
         shell: bash
         run: |
           node -e "const c=require('crypto'),fs=require('fs'),k=c.generateKeyPairSync('ed25519');fs.writeFileSync('throwaway.pem',k.privateKey.export({type:'pkcs8',format:'pem'}));fs.writeFileSync('src/update-key.pub.json',JSON.stringify({key:k.publicKey.export({type:'spki',format:'der'}).toString('base64')}))"
