@@ -176,9 +176,10 @@ function wirePage(wc, shellId) {
   lastInput.set(wc.id, 0);
   const id = wc.id;
   wc.on('input-event', (_e, input) => { if (/mouseDown|mouseUp|rawKeyDown|keyDown|gestureTap/i.test(input.type)) lastInput.set(id, Date.now()); });
+  wc.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && (i.key?.length === 1 || i.key === 'Backspace')) typed.add(id); });
   wc.on('will-prevent-unload', e => e.preventDefault());
-  wc.on('destroyed', () => { guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
-  wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) { blockedCount.set(id, 0); flushBlocked(id); } });
+  wc.on('destroyed', () => { typed.delete(id); guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
+  wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) { typed.delete(id); blockedCount.set(id, 0); flushBlocked(id); } });
   wc.on('will-navigate', (e) => { if (/^(file|javascript):/i.test(e.url)) e.preventDefault(); });
   wc.on('dom-ready', () => {
     const url = wc.getURL();
@@ -330,6 +331,14 @@ handle('snap', async (s, id) => {
   const file = path.join(process.env.GLIDE_DOWNLOADS || app.getPath('downloads'), `Glide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} at ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`);
   fs.writeFileSync(file, img.toPNG()); clipboard.writeImage(img);
   return { file, thumb: 'data:image/jpeg;base64,' + img.resize({ width: 480 }).toJPEG(80).toString('base64') };
+});
+// Is somebody in the middle of something here? Then the page is never closed to save memory, because it would lose their place.
+const typed = new Set(), WORK = /(^|\.)(onenote\.com|office\.com|officeapps\.live\.com|onedrive\.live\.com|cloud\.microsoft|sharepoint\.com|docs\.google\.com|notion\.so|canva\.com|figma\.com|overleaf\.com|scratch\.mit\.edu|desmos\.com)$/;
+const MIDDLE = `!!window.onbeforeunload||document.designMode==='on'||!!document.querySelector('[contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only]')||[...document.querySelectorAll('input,textarea')].some(x=>/^(checkbox|radio)$/.test(x.type)?x.checked!==x.defaultChecked:!/^(hidden|submit|button|image|reset)$/.test(x.type)&&x.value!==x.defaultValue)`;
+handle('busy', async (s, id) => {
+  const wc = guestOf(s, id); if (!wc) return false; if (typed.has(id)) return true;
+  const all = wc.mainFrame.framesInSubtree; if (all.some(f => { try { return WORK.test(new URL(f.url).hostname); } catch { return false; } })) return true;
+  return Promise.race([Promise.all(all.map(f => f.executeJavaScript(MIDDLE).catch(() => false))).then(l => l.some(Boolean)), new Promise(r => setTimeout(r, 1500, true))]); // no answer: better safe
 });
 handle('mem', (s, id) => {
   const wc = guestOf(s, id); if (!wc) return 0;

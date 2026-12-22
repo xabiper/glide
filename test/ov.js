@@ -9,7 +9,7 @@ module.exports = async ({ js, shot, wait, cmd, ok, U, wc, guest, clickEl }) => {
   ev('mouseMove', x, y); ev('mouseDown', x, y); for (let i = 1; i <= 14; i++) { ev('mouseMove', x + i * 65, y + i * 20); await wait(16); } await wait(350); await shot('drop'); ev('mouseUp', x + 910, y + 280); await wait(900);
   ok('drag to split', await js(`$$('.pane.on').length===2`)); await shot('dropped');
   await js(`(space().split=null,paintAll())`); await js(`activate(T.get(space().tabs[0]))`); await wait(400);
-  await js(`sleep(T.get(space().tabs[1]))`); ok('sleeps', await js(`!T.get(space().tabs[1]).wv`)); await js(`activate(T.get(space().tabs[1]))`); const t0 = Date.now(); let up = false; for (let i = 0; i < 60 && !up; i++) { await wait(150); up = await js(`active().title==='Second page' && active().ready`); } console.log('woke after', Date.now() - t0, 'ms'); ok('wakes', up);
+  await js(`sleep(T.get(space().tabs[1]),true)`); ok('sleeps', await js(`!T.get(space().tabs[1]).wv`)); await js(`activate(T.get(space().tabs[1]))`); const t0 = Date.now(); let up = false; for (let i = 0; i < 60 && !up; i++) { await wait(150); up = await js(`active().title==='Second page' && active().ready`); } console.log('woke after', Date.now() - t0, 'ms'); ok('wakes', up);
   await js(`saveNow()`); await js(`activate(T.get(space().tabs[0]))`); await wait(400); const g = await guest();
   for (let i = 0; i < 12; i++) { g.sendInputEvent({ type: 'mouseWheel', x: 300, y: 300, deltaX: 40, deltaY: 0, canScroll: true }); await wait(16); } await wait(50); await shot('swipe'); await wait(600); console.log('after swipe start page:', await js(`isStart(active())`));
 };
