@@ -608,7 +608,7 @@ const Update = (() => {
   const go = () => { if (st.state === 'manual') return glide.getUpdate(); $('span', el).textContent = 'Restarting…'; el.classList.add('going'); saveNow(); setTimeout(() => glide.installUpdate(), 450); };
   function on(m) {
     const was = st.state; st = m; paintRow(); const show = m.state === 'ready' || m.state === 'manual';
-    if (show) { el.replaceChildren(h('button', { onclick: go, 'data-tip': m.state === 'ready' ? `Glide ${m.version}. Also installs when you close Glide` : 'Opens the download page' }, icon('sparkles'), h('span', {}, m.state === 'ready' ? 'New update, click to install' : 'New update, click to get it'), h('b', {}, m.version)));
+    if (show) { el.replaceChildren(h('button', { onclick: go, 'data-tip': m.state === 'ready' ? `Glide ${m.version}. Also installs when you close Glide` : 'Opens the download page' }, icon('sparkles'), h('span', {}, m.state === 'ready' ? 'Click to update' : 'Get the update'), h('b', {}, m.version)));
       requestAnimationFrame(() => el.classList.add('on')); if (was !== m.state && S.collapsed) toast(`Glide ${m.version} is ready`, { ic: 'sparkles', ms: 9000, action: ['Update', go] }); } else el.classList.remove('on');
     if (asked && m.state !== 'checking') { asked = false; if (m.state === 'idle') toast('Glide is up to date', { ic: 'check' }); if (m.state === 'error') toast('Couldn’t check for updates', { ic: 'triangle-alert' }); if (m.state === 'downloading') toast(`Getting Glide ${m.version}`, { ic: 'download' }); }
   }

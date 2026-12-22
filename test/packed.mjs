@@ -1,0 +1,9 @@
+// Opens a finished Glide with an empty profile and checks it starts.   node test/packed.mjs <Glide.app or Glide.exe> [picture.png]
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const [app, pic] = process.argv.slice(2), exe = process.platform === 'win32' ? app : path.join(app, 'Contents/MacOS/Glide'), port = 9950, wait = ms => new Promise(r => setTimeout(r, ms));
+const p = spawn(exe, [`--remote-debugging-port=${port}`, '--mute-audio'], { env: { ...process.env, GLIDE_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'glide-packed-')), GLIDE_UPDATE_BASE: 'http://127.0.0.1:9/none' }, stdio: 'ignore' });
+let ws, id = 0; const calls = new Map(), send = (method, params) => new Promise(r => { const n = ++id; calls.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); }), js = async e => (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.result?.value;
+for (let i = 0; i < 40 && !ws; i++) { await wait(400); try { const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.url.includes('ui/index.html')); if (t) { ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.addEventListener('open', r)); ws.addEventListener('message', e => { const m = JSON.parse(e.data); calls.get(m.id)?.(m); calls.delete(m.id); }); } } catch { ws = null; } }
+await wait(3500); const v = await js('INFO.version'), found = await js(`glide.assist('info').then(i=>i.found)`); await js('Assist.toggle(true)'); await wait(1500);
+if (pic) fs.writeFileSync(pic, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+console.log(v ? 'ok   ' : 'FAIL ', 'starts, version', v, '| finds Claude:', found); p.kill(); process.exit(v ? 0 : 1);
