@@ -12,11 +12,14 @@ app.setName('Glide');
 if (WIN) app.setAppUserModelId('local.glide.browser');
 if (process.env.GLIDE_TEST && !app.isPackaged) process.on('uncaughtException', e => { console.log('THREW', e.stack); process.exit(1); });
 if (process.env.GLIDE_TEST && !process.env.GLIDE_HEAR) app.commandLine.appendSwitch('mute-audio'); // tests stay silent
+if (process.env.GLIDE_TEST && WIN) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // test windows cover each other, and Windows would stop drawing the lower one
 if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-fake-device-for-media-stream'); // and never touch a real microphone or camera
 // Present as the Chromium version we really are, without app tokens that make sites serve broken pages.
+const signIn = u => /^https:\/\/accounts\.(google|youtube)\.com\//.test(u || '');
+const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still says Electron
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
-const update = require('./update'), assistant = require('./assistant'), notes = require('./notes');
+const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts');
 const MAIN_PARTITION = 'persist:glide';
 const DATA = app.getPath('userData');
 const F = n => path.join(DATA, n);
@@ -58,7 +61,7 @@ async function loadEngine() {
     fs.writeFileSync(cache, engine.serialize());
   } catch (e) { console.error('ad-block lists unavailable:', e.message); }
 }
-const adblockOn = pageUrl => engine && settings.adblock && !settings.allowSites.includes(hostOf(pageUrl));
+const adblockOn = pageUrl => engine && settings.adblock && !signIn(pageUrl) && !settings.allowSites.includes(hostOf(pageUrl));
 
 const flushBlocked = (() => {
   let t = null; const dirty = new Set();
@@ -101,6 +104,9 @@ function prepareSession(partition, isPrivate) {
     } catch { /* never break a page because a filter failed */ }
     cb({});
   });
+
+  // Google turns away sign-ins from browsers that look like Chrome but aren't. Say what we really are there, and it lets people in.
+  ses.webRequest.onBeforeSendHeaders((d, cb) => { const on = signIn(d.url), k = Object.keys(d.requestHeaders).find(x => /^user-agent$/i.test(x)); if (!on && !(k && /Electron\//.test(d.requestHeaders[k]))) return cb({}); if (k) delete d.requestHeaders[k]; d.requestHeaders['User-Agent'] = on ? HONEST_UA : app.userAgentFallback; cb({ requestHeaders: d.requestHeaders }); });
 
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     if (AUTO_ALLOW.has(permission)) return cb(true);
@@ -162,6 +168,9 @@ function wheelKeys(wc, find) {
 }
 
 function wirePage(wc, shellId) {
+  if (!shells.get(shellId)?.isPrivate) accounts.watch(wc, a => tell(wc.id, { type: 'account', ...a }));
+  const honest = (_e, url, _same, main) => { if (main === false) return; const on = signIn(url); if (on !== !!wc.honestUA) { wc.honestUA = on; wc.setUserAgent(on ? HONEST_UA : app.userAgentFallback); } };
+  wc.on('will-navigate', e => honest(e, e.url)); wc.on('did-start-navigation', e => honest(e, e.url, e.isSameDocument, e.isMainFrame)); wc.on('will-redirect', e => honest(e, e.url, false, e.isMainFrame)); wc.on('did-redirect-navigation', e => honest(e, e.url, e.isSameDocument, e.isMainFrame));
   wheelKeys(wc, () => shells.get(shellId));
   guests.set(wc.id, shellId);
   lastInput.set(wc.id, 0);
@@ -341,6 +350,7 @@ handle('dl', (_s, id, action, file) => {
 });
 handle('reveal', (_s, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
 handle('clearData', async s => { const ses = session.fromPartition(s.partition); await ses.clearStorageData(); await ses.clearCache(); });
+app.on('before-quit', () => { session.fromPartition(MAIN_PARTITION).cookies.flushStore().catch(() => {}); }); // sign-ins are safely on disk before Glide closes or updates
 handle('makeDefault', () => WIN ? shell.openExternal('ms-settings:defaultapps?registeredAppUser=Glide') : app.setAsDefaultProtocolClient('http') && app.setAsDefaultProtocolClient('https'));
 handle('isDefault', () => WIN ? app.getApplicationNameForProtocol('https://') === 'Glide' : app.isDefaultProtocolClient('https'));
 handle('privateWindow', () => { createWindow({ isPrivate: true }); });

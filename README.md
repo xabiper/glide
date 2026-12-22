@@ -18,13 +18,17 @@ After that Glide updates itself. When a new version is ready, a button appears a
 
 ## The assistant
 
-Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things in, sort your tabs and look at photos, PDFs and text files. It needs [Claude Code](https://claude.com/product/claude-code) installed and signed in on your computer, and uses that account.
+Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things in, sort your tabs, drag and drop things on a page, move Glide's own windows and bookmarks around, and look at photos, PDFs and text files. It needs [Claude Code](https://claude.com/product/claude-code) installed and signed in on your computer, and uses that account.
 
 Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. It isn't available in private windows.
 
 ## Notes
 
 Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson or podcast. A small window opens on top of the page. It uses the video's captions when there are some; otherwise it listens to the page and turns speech into text on your own computer with [Whisper](https://huggingface.co/onnx-community/whisper-base) (a one-time download of about 100 MB). Only the words are sent to Claude, which writes the notes. Record calls only if everyone on them is fine with it.
+
+## Google accounts
+
+Glide lists the Google accounts you sign in to on the new tab page, so you can open Gmail, YouTube, Drive or Classroom as the right one. Only the address, name and picture are kept, on your computer. Passwords are never saved.
 
 ## Working on it
 

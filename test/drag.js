@@ -1,0 +1,20 @@
+// The assistant dragging things on a page.
+const fs = require('fs'), path = require('path');
+module.exports = async ({ app, js, cmd, shot, ok, wait, U, guest, key, wc }) => {
+  const file = path.join(app.getPath('userData'), 'assistant/room/results.json'), res = () => { try { return JSON.parse(fs.readFileSync(file)); } catch { return []; } };
+  const until = async (c, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(c)) return true; await wait(100); } return false; }, idle = () => until('!Assist.busy', 30000), say = s => js(`(Assist.ask('RUN '+${JSON.stringify(JSON.stringify(s))}),0)`), last = k => res().filter(r => r[0] === k).at(-1);
+  await js('(S.settings.intro=false)'); await wait(2300);
+  // the assistant moves things on a page
+  cmd('assistant'); await wait(700); await js(`navigate(null,'${U}/board')`); await wait(1200); const g = await guest(), at = c => g.executeJavaScript(c), order = () => at(`[...document.querySelectorAll('.row')].map(r=>r.textContent).join()`);
+  await say([['read_page', {}], ['drag', { ref: { $: 'Write essay' }, to_ref: { $: 'Finished' } }]]); await wait(1500); await shot('carrying'); await idle(); await shot('card-moved');
+  ok('real drag and drop', !last('drag')[1] && await at(`c1.parentElement.id==='done'`)); ok('page saw real, complete events', await at(`log.join()`) === 'start,drop:true,end' || (console.log('events:', await at('log.join()'), last('drag')[2].slice(0, 300)), false));
+  await say([['read_page', {}], ['drag', { ref: { $: 'Alpha' }, to_ref: { $: 'Charlie' }, side: 'after' }]]); await idle(); ok('sorts a list', await order() === 'Bravo,Charlie,Alpha' || (console.log('order:', await order(), last('drag')[2].slice(0, 300)), false));
+  await say([['read_page', {}], ['drag', { ref: { $: 'Alpha' }, to_ref: { $: 'Bravo' }, side: 'before' }]]); await idle(); ok('and back up', await order() === 'Alpha,Bravo,Charlie');
+  await say([['read_page', {}], ['drag', { ref: { $: 'Volume' }, percent: 75 }]]); await idle(); ok('sets a slider', Math.abs(await at('+vol.value') - 150) <= 6 || (console.log('slider:', await at('vol.value'), last('drag')[2].slice(0, 300)), false));
+  await at(`document.querySelector('#cv').scrollIntoView({block:'center'})`); await say([['look_at_page', {}]]); await idle(); const [, w, h] = last('look_at_page')[2].match(/is (\d+) by (\d+)/).map(Number), p = await at(`(()=>{const r=cv.getBoundingClientRect();return {x:(r.left+dot.x)/innerWidth,y:(r.top+dot.y)/innerHeight,k:${w}/innerWidth}})()`), X = Math.round(p.x * w), Y = Math.round(p.y * h);
+  await say([['drag', { x: X, y: Y, to_x: Math.round(X + 200 * p.k), to_y: Math.round(Y + 30 * p.k) }]]); await idle(); const dot = await at('dot'); ok('moves things in a picture', Math.abs(dot.x - 260) < 6 && Math.abs(dot.y - 100) < 6 || (console.log('dot:', dot, last('drag')[2].slice(0, 300)), false));
+  await say([['read_page', {}], ['drag', { ref: { $: 'Fix bike' }, to_ref: { $: 'Trash' } }]]); ok('asks before the bin', await until(`!!$('.askc')`)); await shot('bin-question'); await js(`$('.askc .btn:not(.pri)').click()`); await idle(); ok('no means no', last('drag')[1] && await at(`c2.parentElement.id==='todo'`));
+  await say([['read_page', {}], ['drag', { ref: { $: 'Fix bike' }, to_ref: { $: 'Far away' } }]]); await idle(); ok('scrolls to a far place', await at(`c2.parentElement.id==='far'`) || (console.log(await at('log.join()+" "+scrollY'), last('drag')[2].slice(0, 200)), false));
+  await js(`target().wv.setZoomFactor(1.25)`); await wait(500); await say([['read_page', {}], ['drag', { ref: { $: 'Write essay' }, to_ref: { $: 'To do' } }]]); await idle(); ok('works zoomed in', await at(`c1.parentElement.id==='todo'`) || (console.log('zoomed:', await at('log.join()+" "+devicePixelRatio+" "+scrollY'), last('drag')[2].slice(0, 200)), false)); await shot('zoomed'); await js(`target().wv.setZoomFactor(1)`);
+  await say([['drag', { ref: 99999, to_ref: 1 }]]); await idle(); ok('says when it is gone', last('drag')[1]); ok('lets go of the page', !g.debugger.isAttached());
+};

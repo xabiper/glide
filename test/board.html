@@ -1,0 +1,16 @@
+<style>.cols{display:flex;gap:16px}.col{width:190px;min-height:170px;background:#eef1f6;border-radius:12px;padding:12px}.col.over{outline:2px solid #58f}.card,.row{background:#fff;border-radius:8px;padding:10px;margin:8px 0;box-shadow:0 1px 3px #0002}.card{cursor:grab}.row{cursor:move;width:240px;user-select:none}canvas{background:#f4f4f4;border-radius:12px;display:block;margin:12px 0}h3{margin:0;font-size:15px}</style>
+<div class=cols>
+<div class=col id=todo aria-label="To do" ondragover="over(event)" ondrop="put(event,this)"><h3>To do</h3><div class=card id=c1 draggable=true>Write essay</div><div class=card id=c2 draggable=true>Fix bike</div></div>
+<div class=col id=done aria-label=Finished ondragover="over(event)" ondrop="put(event,this)"><h3>Finished</h3></div>
+<div class=col id=trash aria-label=Trash ondragover="over(event)" ondrop="put(event,this)"><h3>Trash</h3></div></div>
+<div id=list style="margin-top:14px"><div class=row>Alpha</div><div class=row>Bravo</div><div class=row>Charlie</div></div>
+<input id=vol type=range min=0 max=200 value=20 aria-label=Volume style="width:300px">
+<canvas id=cv width=420 height=140></canvas>
+<div style="height:1400px"></div>
+<div class=col id=far aria-label="Far away" ondragover="over(event)" ondrop="put(event,this)"><h3>Far away</h3></div>
+<script>
+window.log=[];for(const c of document.querySelectorAll('.card')){c.ondragstart=e=>{e.dataTransfer.setData('text/plain',c.id);log.push('start')};c.ondragend=()=>log.push('end')}
+function over(e){e.preventDefault()} function put(e,z){e.preventDefault();log.push('drop:'+e.isTrusted);z.append(document.getElementById(e.dataTransfer.getData('text/plain')))}
+{let h=null;const L=document.querySelector('#list');L.onpointerdown=e=>{h=e.target.closest('.row')};addEventListener('pointermove',e=>{if(!h)return;for(const r of L.children){if(r===h)continue;const b=r.getBoundingClientRect(),m=b.top+b.height/2;if(e.clientY>b.top&&e.clientY<b.bottom)L.insertBefore(h,e.clientY<m?r:r.nextSibling)}});addEventListener('pointerup',()=>{h=null})}
+{const c=document.querySelector('#cv'),x=c.getContext('2d');window.dot={x:60,y:70};let d=false;const p=()=>{x.clearRect(0,0,420,140);x.fillStyle='#e54';x.beginPath();x.arc(dot.x,dot.y,20,0,7);x.fill()};p();const at=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};c.onmousedown=e=>{const[a,b]=at(e);d=Math.hypot(a-dot.x,b-dot.y)<20};addEventListener('mousemove',e=>{if(d){[dot.x,dot.y]=at(e);p()}});addEventListener('mouseup',()=>{d=false})}
+</script>

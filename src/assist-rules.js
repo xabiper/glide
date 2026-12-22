@@ -20,6 +20,14 @@ function enter(el) {
   if (el.tag === 'input') return el.form ? { ask: true, word: 'submit', once: el.form.secret } : { ask: true, word: 'submit', once: false };
   return click(el);
 }
+// Dropping something: fine, unless the place it lands (or the slider being slid) deletes, sends or pays.
+const BIN = /(^|[^a-z])(trash|bin|recycle|delete|remove|discard|erase)([^a-z]|$)/i;
+function drop({ from, to, on }) {
+  const spaced = String(to?.words || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' '), bin = (spaced.match(BIN) || (to?.label || '').length <= 40 && (to?.label || '').match(BIN) || [])[2];
+  if (bin) return { ask: true, word: 'delete', once: true };
+  const word = on && (to?.label || '').length <= 40 && ((to?.label || '').match(RISKY) || [])[0] || from?.slider && ((from.label || '').match(RISKY) || [])[0];
+  return word ? { ask: true, word: word.toLowerCase(), once: NEVER_REMEMBER.test(word) } : { ask: false };
+}
 // Passwords and card numbers are for the person to type, never the assistant.
 const secret = el => !!el && (el.type === 'password' || /cc-|card.?num|cvc|cvv|security.?code|one-time-code|passw|\bssn\b|\biban\b/i.test(`${el.autocomplete || ''} ${el.name || ''} ${el.label || ''}`));
 // A long address to a site nobody mentioned could be smuggling out something the assistant read.
@@ -31,4 +39,4 @@ function visit(url, { known, seen }) {
   if (/(^|\.)(google|bing|duckduckgo|brave|youtube|wikipedia)\.(com|org)$/i.test(u.hostname)) return { ask: false };
   return { ask: (u.search + u.hash).length > 100 || u.pathname.length > 180 || u.hostname.length > 70 };
 }
-module.exports = { click, enter, secret, visit };
+module.exports = { drop, click, enter, secret, visit };
