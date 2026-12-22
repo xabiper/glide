@@ -1,0 +1,19 @@
+// The assistant scrolling pages, lists inside pages, feeds that load more, and embedded frames.
+const fs = require('fs'), path = require('path');
+module.exports = async ({ app, js, cmd, shot, ok, wait, U, guest }) => {
+  const file = path.join(app.getPath('userData'), 'assistant/room/results.json'), res = () => { try { return JSON.parse(fs.readFileSync(file)); } catch { return []; } };
+  const until = async (c, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(c)) return true; await wait(100); } return false; }, idle = () => until('!Assist.busy', 30000), last = () => { const r = res().filter(r => r[0] === 'scroll').at(-1); return typeof r?.[2] === 'string' ? r[2] : JSON.stringify(r); };
+  const run = async (...l) => { await js(`(Assist.ask('RUN '+${JSON.stringify(JSON.stringify(l))}),0)`); await wait(150); await idle(); return last(); }, scroll = a => run(['scroll', a]), go = async n => { await js(`navigate(null,'${U}/scroll-${n}')`); await wait(900); const g = await guest(); return c => g.executeJavaScript(c); }, check = (t, v, r) => ok(t, v || (console.log(t, '->', r.slice(0, 700)), false));
+  await js('(S.settings.intro=false)'); await wait(2000); cmd('assistant'); await wait(600);
+  let at = await go('long'), r = await scroll({ to: 'down' }); const one = await at('scrollY'), vh = await at('innerHeight'); check('scrolls down a screen', Math.abs(one - vh * .85) < 4, one + ' ' + r); check('and says what is on screen, not the start', !r.includes('Paragraph number 1.') && /Paragraph number 1\d\./.test(r) && r.includes('more below'), r); await shot('down');
+  await scroll({ to: 'down', screens: 3 }); check('several screens at once', Math.abs(await at('scrollY') - vh * .85 * 4) < 12, String(await at('scrollY')));
+  r = await scroll({ find: 'the purple otter lives' }); check('goes to some words', r.includes('purple otter') && await at(`(()=>{const r=document.querySelector('b').getBoundingClientRect();return Math.abs(r.top-innerHeight/2)<60})()`), r); await shot('found');
+  r = await scroll({ to: 'bottom' }); check('to the bottom', r.includes('This is the bottom') && r.includes('Paragraph number 120'), r); r = await scroll({ to: 'down' }); check('knows when it can go no further', r.includes('did not move'), r); await scroll({ to: 'top' }); check('and back to the top', await at('scrollY') === 0, '');
+  await js('target().wv.setZoomFactor(1.5)'); await wait(400); r = await scroll({ to: 'down' }); check('works zoomed in', await at('Math.abs(scrollY-innerHeight*.85)<4'), r); await js('target().wv.setZoomFactor(1)');
+  r = await scroll({ find: 'no such words here' }); check('says when words are not there', r.includes('was not found'), r);
+  at = await go('inbox'); r = await scroll({ to: 'down' }); check('scrolls the list inside the page', await at('main.scrollTop>200 && side.scrollTop===0'), r); check('and reads the right part', /Mail 1\d /.test(r) && !r.includes('Mail 2 from'), r);
+  r = await run(['read_page', {}], ['scroll', { ref: { $: 'Folder 3' }, to: 'down' }]); check('or the side list you point at', await at('side.scrollTop>200'), r); r = await run(['read_page', {}], ['scroll', { ref: { $: 'Folder 60' } }]); check('brings one thing into view', await at(`(()=>{const r=document.querySelectorAll('#side button')[59].getBoundingClientRect();return r.top>0&&r.bottom<innerHeight})()`), r); await shot('inbox');
+  at = await go('feed'); r = await scroll({ find: 'about a tiny robot' }); check('keeps going while a feed loads more', r.includes('Post 60 about'), r); await shot('feed');
+  at = await go('frame'); r = await scroll({ to: 'down' }); check('an embedded frame scrolls too', r.includes('embedded'), r); await shot('frame');
+  await go('short'); r = await scroll({ to: 'down' }); check('a page with nothing to scroll', /did not move|Nothing on this page/.test(r), r);
+};

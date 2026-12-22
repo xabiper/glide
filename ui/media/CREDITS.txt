@@ -18,7 +18,6 @@ Glass breaking      ToxicFilmzSRsounds            freesound.org/s/378568
 Burning             hnhnh                         freesound.org/s/244926
 Black hole          SlavicMagic                   freesound.org/s/446010
 Searching, opening  florianreichelt               freesound.org/s/683101
-Switching tabs      loganzsound                   freesound.org/s/874468
 Switches            Breviceps                     freesound.org/s/457037
 Snap and Snip       D.jones                       freesound.org/s/521854
 Focus timer done    zambolino                     freesound.org/s/439235
@@ -26,7 +25,10 @@ Focus timer done    zambolino                     freesound.org/s/439235
 OTHER SOUNDS, from Kenney (kenney.nl, "Interface Sounds")
 New tab, closing a tab, bookmark saved
 
+MADE FOR GLIDE
+Switching tabs
+
 PICTURES, from Wikimedia Commons
-Blossom, light      Amy Luo                       "Pale pink blossom (Unsplash)"
-Blossom, dark       Don Kawahigashi               "Blossom-ueno-park (Unsplash)"
+Blossom, white      Amy Luo                       "Pale pink blossom (Unsplash)"
+Blossom, pink       Don Kawahigashi               "Blossom-ueno-park (Unsplash)"
 Both were published on Unsplash before June 2017, when its photos were CC0.

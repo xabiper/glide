@@ -30,11 +30,11 @@ jobs:
         run: |
           if [ -n "$ONLY" ]; then node test/all.mjs $ONLY; exit; fi
           ok=0
-          node test/all.mjs core core2 || ok=1
+          node test/all.mjs core core2 foot || ok=1
           node test/all.mjs ov priv pill || ok=1
           node test/all.mjs themes || ok=1
           node test/all.mjs ai ai2 || ok=1
-          node test/all.mjs drag drag2 nap accounts || ok=1
+          node test/all.mjs drag drag2 scroll nap accounts || ok=1
           node test/all.mjs sounds focus snip playing || ok=1
           node test/all.mjs notes notes2 || ok=1
           LIMIT=300 node test/all.mjs hear || echo 'listening failed here (test computers often have no sound card)'

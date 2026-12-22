@@ -119,10 +119,10 @@
     return { ...B.api, frame(t, dt) { B.step(t, dt); if (Math.abs(last - B.hue) > .5) fill(); const tilt = [0, 1. + (B.y - .5) * -.5 + (B.x - .5) * .16 + Math.sin(t * .06) * .04], mid = [B.asp * .15 + (B.x - .5) * .04, .03]; back.use({ ...B.u(), tilt, mid }); G.full(null); B.sprites(dot, spr, D, N, ADD, { tilt, mid, t, asp: B.asp, wt: t - tapAt, dpr: cv.height / B.H, res: [cv.width, cv.height] }); } };
   } };
 
-  /* ---------- a cherry tree in full bloom: two real photographs (CC0, see ui/media/CREDITS.txt), brought to life ---------- */
-  WORLDS.blossom = { label: 'Blossom', h: 2, make(cv) {
-    const B = base(cv, 1), { G, gl } = B, P = {}; let day = B.dark ? 0 : 1, shown = 0, shake = 0, gx = 0, gy = 0;
-    const back = G.prog(`${HEAD} uniform sampler2D pd,nd,pn,nn; uniform float day,shown,shake,pic; uniform vec2 gust;
+  /* ---------- cherry trees in full bloom: real photographs (CC0, see ui/media/CREDITS.txt), brought to life ---------- */
+  const bloom = kind => cv => {
+    const B = base(cv, 1), { G, gl } = B, P = {}, day = kind === 'day' ? 1 : 0; let lit = -1, shown = 0, shake = 0, gx = 0, gy = 0;
+    const back = G.prog(`${HEAD} uniform sampler2D pd,nd,pn,nn; uniform float day,lit,shown,shake,pic; uniform vec2 gust;
       // the photo fills the page from its right side, where the flowers are
       vec2 fit(vec2 u){ float k=asp/pic; vec2 s=k>1.?vec2(1.,1./k):vec2(k,1.); s*=.93; return vec2(.985-(1.-u.x)*s.x,.5+(u.y-.5)*s.y); }
       vec3 see(sampler2D p,sampler2D n,vec2 u,out float near){ vec2 q=fit(u),mo=m-.5; near=texture(n,q).r; near=max(near,texture(n,q+vec2(.012,0.)).r*.9); float out2=1.-q.x;
@@ -132,8 +132,8 @@
         return textureLod(p,q-mo*vec2(.008,.006)-(mo*vec2(.016,.012)+a+f+g)*near,0.).rgb; }
       void main(){ float nd1=0.,nd2=0.; vec3 a=vec3(0.),b=vec3(0.);
         if(day>.001){ a=see(pd,pn,uv,nd1); float bg=1.-nd1; a*=1.+bg*.1*(vn(uv*vec2(asp,1.)*2.6+vec2(t*.05,-t*.035))-.5); vec2 l=(uv-vec2(-.12,1.16))*vec2(asp,1.); float an=atan(l.y,l.x),ray=vn(vec2(an*7.+t*.03,1.))*.7+vn(vec2(an*15.-t*.04,5.))*.3; a+=vec3(1.,.93,.84)*smoothstep(.3,.95,ray)*exp(-length(l)*.7)*.17; float calm=smoothstep(.72,.16,uv.x)*smoothstep(.05,.3,uv.y)*smoothstep(.95,.7,uv.y),co=smoothstep(.72,.9,uv.x)*smoothstep(.9,.985,uv.y); a=mix(a,vec3(.995,.955,.965),.42*max(calm,co)); }
-        if(day<.999){ b=see(nd,nn,uv,nd2); float lum=dot(b,vec3(.3,.59,.11)); vec3 far=mix(vec3(lum),b,.72)*vec3(.5,.47,.6)*(.55+.35*uv.x); vec3 nr=b*vec3(.97,.9,.98)*(.66+.36*smoothstep(.35,1.,uv.x)); b=mix(far,nr,smoothstep(.1,.62,nd2)); b+=vec3(.16,.09,.17)*.35*exp(-length((uv-vec2(1.02,.92))*vec2(asp,1.))*1.7); b*=1.-.3*smoothstep(.55,0.,uv.y)*smoothstep(.75,.1,uv.x); b*=1.-.5*smoothstep(.74,.3,uv.x)*smoothstep(.2,.32,uv.y)*smoothstep(.62,.5,uv.y)*mix(.55,1.,smoothstep(.44,.38,uv.y)); b*=1.-.42*smoothstep(.72,.9,uv.x)*smoothstep(.88,.985,uv.y); }
-        vec3 c=mix(b,a,day); c=mix(mix(vec3(.085,.07,.09),vec3(.93,.89,.91),day),c,shown); o=vec4(c${DITHER},1); }`);
+        if(day<.999){ b=see(nd,nn,uv,nd2); float lum=dot(b,vec3(.3,.59,.11)); vec3 far=mix(vec3(lum),b,.72)*vec3(.5,.47,.6)*(.55+.35*uv.x)*mix(1.,1.55,lit); vec3 nr=b*vec3(.97,.9,.98)*(.66+.36*smoothstep(.35,1.,uv.x)); b=mix(far,nr,smoothstep(.1,.62,nd2)); b+=vec3(.16,.09,.17)*.35*exp(-length((uv-vec2(1.02,.92))*vec2(asp,1.))*1.7); b*=1.-.3*smoothstep(.55,0.,uv.y)*smoothstep(.75,.1,uv.x); b*=1.-.5*smoothstep(.74,.3,uv.x)*smoothstep(.2,.32,uv.y)*smoothstep(.62,.5,uv.y)*mix(.55,1.,smoothstep(.44,.38,uv.y)); b*=1.-.42*smoothstep(.72,.9,uv.x)*smoothstep(.88,.985,uv.y); }
+        vec3 c=mix(b,a*mix(vec3(.87,.85,.87),vec3(1.),lit),day); c=mix(mix(vec3(.085,.07,.09),vec3(.93,.89,.91),day),c,shown); o=vec4(c${DITHER},1); }`);
     // one petal: narrow where it held on, wide and notched at the tip, turning over as it falls
     const pet = G.prog(`in vec4 c; uniform float hue,day; void main(){ float turn=cos(c.x),face=abs(turn)*.86+.14,bl=c.z; vec2 q=vec2(uv.x/face,uv.y)*1.06; q.x+=(.16*q.y*q.y-.05)*sin(c.x)/face; float l=clamp(q.y*.5+.5,0.,1.),w=.66*pow(max(sin(3.1416*pow(l,1.4)),0.),.72)+.03*(1.-l); float n=.955-.17*(1.-smoothstep(0.,.2,abs(q.x)))-.05*q.x*q.x; float e=.035+bl*.5,a=(1.-smoothstep(w-e,w+e*.35,abs(q.x)))*(1.-smoothstep(n-e,n+e*.35,l))*smoothstep(-.02,.05+bl*.3,l); if(a<.006) discard;
       float s=q.x/max(w,.05),vein=.5+.5*sin(s*19.+sin(l*7.)*.6); vec3 tip=mix(vec3(.86,.7,.77),vec3(1.,.88,.91),day),root=mix(vec3(.72,.36,.5),vec3(.93,.53,.67),day); vec3 k=mix(root,tip,smoothstep(.02,.62,l)); k*=.95+.05*mix(1.,vein,smoothstep(.1,.5,l)*(1.-bl)); k*=.86+.16*(turn*.5+.5)+.07*s*sign(turn); k=mix(k,root,.12*smoothstep(.6,1.,abs(s))); o=vec4(k,1.)*a*c.y; }`, SPR);
@@ -145,17 +145,19 @@
     const load = async k => { if (P[k]) return; P[k] = { state: 1 }; try { const [pic, near] = await Promise.all([picture(`blossom-${k}.jpg`), picture(`blossom-${k}-near.jpg`)]), put = (b, mip) => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, b); if (mip) gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT); b.close(); return x; }; P.pic = pic.width / pic.height; P[k] = { tex: put(pic, true), near: put(near) }; } catch (e) { console.error('blossom', e.message); } };
     B.moved = (x, y, dx, dy) => { gx += clamp(dx, -40, 40) * .0004; gy -= clamp(dy, -40, 40) * .0004; };
     B.tapped = (x, y) => { shake = 1; let k = 0; for (const f of F) { if (f.z > 2 || k++ > 34) continue; const a = R() * 6.28, v = 50 + R() * 230; f.x = (x + Math.cos(a) * 8) / B.W; f.y = (y + Math.sin(a) * 8) / B.H; f.vx = Math.cos(a) * v; f.vy = Math.sin(a) * v - 60; f.age = 1; } };
-    return { ...B.api, tone: () => B.dark ? 'dark' : 'light', frame(t, dt) {
-      B.step(t, dt); const want = B.dark ? 'night' : 'day'; load(want); const own = P[want]?.tex, any = P.day?.tex ? P.day : P.night?.tex ? P.night : null;
-      if (own) { const to = B.dark ? 0 : 1; if (shown < .02) day = to; day += (to - day) * Math.min(1, dt * 3); if (Math.abs(to - day) < .002) day = to; shown += (1 - shown) * Math.min(1, dt * 4.5); if (shown > .996) shown = 1; }
+    return { ...B.api, tone: () => day ? 'light' : 'dark', frame(t, dt) {
+      B.step(t, dt); load(kind); const p = P[kind]?.tex && P[kind], to = B.dark ? 0 : 1; lit = lit < 0 ? to : lit + (to - lit) * Math.min(1, dt * 3);
+      if (p) { shown += (1 - shown) * Math.min(1, dt * 4.5); if (shown > .996) shown = 1; }
       shake *= Math.exp(-dt * 1.5); gx *= Math.exp(-dt * 3.4); gy *= Math.exp(-dt * 3.4); gx = clamp(gx, -.012, .012); gy = clamp(gy, -.012, .012);
-      const d = P.day?.tex ? P.day : any, n = P.night?.tex ? P.night : any; if (!any) { gl.clearColor(...(B.dark ? [.085, .07, .09] : [.93, .89, .91]), 1); G.to(null); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0); return; }
-      back.use({ ...B.u(), pd: d.tex, pn: d.near, nd: n.tex, nn: n.near, day, shown, shake, pic: P.pic, gust: [gx, gy] }); G.full(null);
+      if (!p) { gl.clearColor(...(day ? [.93, .89, .91] : [.085, .07, .09]), 1); G.to(null); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0); return; }
+      back.use({ ...B.u(), pd: p.tex, pn: p.near, nd: p.tex, nn: p.near, day, lit, shown, shake, pic: P.pic, gust: [gx, gy] }); G.full(null);
       let i = 0; const gust = 17 + 13 * Math.sin(t * .23) + 10 * Math.sin(t * .61 + 2);
       for (const f of F) { const X = f.x * B.W, Y = f.y * B.H, dx = X - B.px, dy = Y - B.py, q = Math.hypot(dx, dy); if (q < 150) { const k = (1 - q / 150) * dt; f.vx += (B.vx * 34 + dx * 3) * k; f.vy += (B.vy * 34 + dy * 3) * k; }
         f.age += dt; f.vx += (-gust * f.z + Math.sin(t * .9 + f.n) * 24 * f.z - f.vx) * dt * 1.2; f.vy += ((20 + 12 * Math.sin(t * 1.5 + f.n * 3)) * f.z + 6 - f.vy) * dt * 1.4; f.x += f.vx * dt / B.W; f.y += f.vy * dt / B.H; f.a += dt * (f.sp * 1.1 + f.vx * .006); f.c += dt * (.8 + Math.abs(f.sp) * 2.2 + Math.hypot(f.vx, f.vy) * .006); if (f.y > 1.09 || f.x < -.09 || f.x > 1.3) drop(f);
         D.set([X, Y, f.r, f.a, f.c, Math.min(1, f.age * 1.2) * f.o * shown, f.bl, 0], i++ * 8); }
       B.sprites(pet, spr, D, i, SOFT_BLEND, { hue: B.hue, day }); } };
-  } };
-  WORLDS.names.push('snow', 'aurora', 'ocean', 'fireflies', 'galaxy', 'blossom');
+  };
+  WORLDS.blossom = { label: 'Blossom', h: 2, make: bloom('night') };
+  WORLDS.whiteblossom = { label: 'White blossom', h: 12, make: bloom('day') };
+  WORLDS.names.push('snow', 'aurora', 'ocean', 'fireflies', 'galaxy', 'blossom', 'whiteblossom');
 })();

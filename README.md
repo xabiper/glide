@@ -40,7 +40,7 @@ Only get Glide from this page. After that it updates itself: when a new version 
 
 ## The assistant
 
-Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things in, sort your tabs, drag and drop things on a page, move Glide's own windows and bookmarks around, and look at photos, PDFs and text files. It needs [Claude Code](https://claude.com/product/claude-code) installed and signed in on your computer, and uses that account.
+Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things in, scroll to the part you need, sort your tabs, drag and drop things on a page, move Glide's own windows and bookmarks around, and look at photos, PDFs and text files. It needs [Claude Code](https://claude.com/product/claude-code) installed and signed in on your computer, and uses that account.
 
 Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. It isn't available in private windows.
 
@@ -52,7 +52,7 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 
 - **Focus** (⇧⌘F, or `/focus 25 math homework`): a timer in the sidebar. It can cover the sites that pull you away until you're done, and you choose which ones.
 - **Snip** (⌥⌘S): cut out part of a page, then draw, highlight or blur something out. Copy it, save it or give it to the assistant.
-- **Sounds:** opening, closing and searching make small sounds, and typing can sound like a real keyboard: old school, creamy, thocky, clicky, tactile or smooth, with its own sound for every key. Or a typewriter, or bubbles. They are all [real recordings](ui/media/CREDITS.txt). Choose in *Settings > Sound*. Keyboard sounds are off until you pick one.
+- **Sounds:** opening, closing and searching make small sounds, and typing can sound like a real keyboard: old school, creamy, thocky, clicky, tactile or smooth, with its own sound for every key. Or a typewriter, or bubbles. Nearly all of them are [real recordings](ui/media/CREDITS.txt). Choose in *Settings > Sound*. Keyboard sounds are off until you pick one.
 - **Search pages:** results from Google, DuckDuckGo and Bing can look like Brave Search. Only the styling changes: the results still come from the engine you picked. Switch it off in *Settings > Look*.
 - **Sleeping tabs:** tabs you haven't used for a while rest in the background and stay how you left them. Glide may close pages you haven't typed in when many are asleep.
 

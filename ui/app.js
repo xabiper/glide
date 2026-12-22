@@ -269,8 +269,11 @@ function paintBar() {
   let b = false, f = false; try { b = !st && (t.ready && t.wv.canGoBack() || t.born && !!t.wv && t !== peek); f = t && (t.atStart && !!t.wv || !st && t.ready && t.wv.canGoForward()); } catch {}
   $('#b-back').disabled = !b; $('#b-fwd').disabled = !f; $('#b-reload').disabled = st; setIcon($('#b-reload'), !st && t.loading ? 'x' : 'rotate-cw');
 }
+// With a narrow sidebar or many spaces the bottom row runs out of room. Then the spaces get a row of their own.
+const foot = $('#side footer'), fitDots = () => { const n = S?.spaces.length + (PRIVATE ? 0 : 1); if (n) foot.classList.toggle('two', foot.clientWidth - 142 < n * 24 - 2); };
+new ResizeObserver(fitDots).observe(foot);
 function paintDots() {
-  const n = $('#space-dots'); n.replaceChildren(...S.spaces.map(s => h('button', { className: s.id === S.cur ? 'on' : '', 'data-tip': s.name, 'data-sp': s.id, onclick: () => goSpace(s.id), oncontextmenu: e => editSpace(s, e.currentTarget) }, icon(s.icon))), PRIVATE ? '' : h('button', { 'data-tip': 'New space', onclick: newSpace }, icon('plus')));
+  const n = $('#space-dots'); n.replaceChildren(...S.spaces.map(s => h('button', { className: s.id === S.cur ? 'on' : '', 'data-tip': s.name, 'data-sp': s.id, onclick: () => goSpace(s.id), oncontextmenu: e => editSpace(s, e.currentTarget) }, icon(s.icon))), PRIVATE ? '' : h('button', { 'data-tip': 'New space', onclick: newSpace }, icon('plus'))); fitDots();
 }
 function goSpace(id, quiet) {
   const i = S.spaces.findIndex(s => s.id === id); if (i < 0) return; const prev = active(); if (prev && id !== S.cur) shoot(prev);
