@@ -30,7 +30,7 @@ jobs:
         run: |
           if [ -n "$ONLY" ]; then node test/all.mjs $ONLY; exit; fi
           ok=0
-          node test/all.mjs core core2 foot || ok=1
+          node test/all.mjs core core2 foot away || ok=1
           node test/all.mjs ov priv pill || ok=1
           node test/all.mjs themes || ok=1
           node test/all.mjs ai ai2 || ok=1

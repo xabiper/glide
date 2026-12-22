@@ -443,6 +443,7 @@ function openBar({ mode = 'here' } = {}) {
 }
 function closeBar(quiet) { const b = $('#bar'); if (b.hidden || b.closing) return; b.closing = true; $('#scrim').classList.remove('on'); barOmni.seq++; anim(b, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-10px) scale(.97)' }], 130, 'ease-in').onfinish = () => { b.hidden = true; b.closing = false; barOmni.reset(); focusPage(); }; }
 
+$('#scrim').addEventListener('pointerdown', e => { e.preventDefault(); closeBar(); hideCard('#prefs'); }); // clicking anywhere else puts it away
 /* ---------- overview ---------- */
 const ov = $('#overview');
 function card(t) { const c = h('div.ovc' + (t.id === space().active ? '.on' : ''), { onclick: () => { activate(t); } }, h('div.shot', {}, t.thumb && !isStart(t) ? h('img', { src: t.thumb, alt: '', draggable: false }) : isStart(t) ? h('span.fav', {}, icon('sparkles')) : fav(t.icon, hostOf(t.url))), h('button.ib.cl', { 'aria-label': 'Close tab', onclick: e => { e.stopPropagation(); const cs = $$('.ovc', ov); const keep = cs.filter(x => x !== c); anim(c, [{ opacity: 1 }, { opacity: 0, scale: .75 }], 170, 'ease-in').onfinish = () => { S.wall ? c.remove() : flip(keep, () => c.remove()); closeTab(t); }; } }, icon('x').firstChild), h('div.cap', {}, isStart(t) ? h('span.fav', {}, icon('sparkles')) : fav(t.icon, hostOf(t.url)), h('span.t', {}, isStart(t) ? 'New Tab' : t.title || pretty(t.url)))); c.tab = t; return c; }
