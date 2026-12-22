@@ -16,3 +16,5 @@ build/icon.icns
 .claude/
 src/listen/out/
 talk.wav
+*.keychain-db
+*.pass

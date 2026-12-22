@@ -12,6 +12,7 @@ const sh = (cmd, a, env = {}) => new Promise((res, rej) => { const p = spawn(cmd
 
 if (publish) {
   if (V !== pkg.version || only) throw new Error('publish needs both builds and the version from package.json');
+  if (!(await import('./mac-sign.mjs')).ready()) throw new Error('the Mac certificate is missing, so people would lose their permissions. See build/mac-sign.mjs');
   if (git('status', '--porcelain')) throw new Error('commit your changes first');
   git('fetch', '--quiet', 'origin'); if (git('rev-parse', 'HEAD') !== git('rev-parse', '@{u}')) throw new Error('push your commits first');
   if (git('ls-remote', '--tags', 'origin', tag)) throw new Error(`${tag} already exists, raise the version in package.json`);

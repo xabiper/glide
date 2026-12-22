@@ -4,15 +4,37 @@ A calm, quick web browser with ten living start pages, a 3D tab wall and a built
 
 ## Get it
 
-- **Windows 10 or 11:** [Glide-Setup.exe](https://github.com/xabiper/glide/releases/latest/download/Glide-Setup.exe)
-- **Mac with an Apple chip (M1 or newer):** [Glide-Mac.dmg](https://github.com/xabiper/glide/releases/latest/download/Glide-Mac.dmg). Open it and drag Glide onto Applications.
+### The quick way
 
-**Your computer will warn you the first time.** Glide isn't signed with an Apple or Windows certificate yet, so they can't tell who made it. The code is all here if you want to check it or build it yourself.
+Paste one line and press Enter. It downloads the newest Glide from this page, checks it, and puts it with your other apps. No password needed.
 
-- **Windows:** *Windows protected your PC* appears. Choose *More info*, then *Run anyway*. If Smart App Control is on, Windows may block it completely.
+**Mac with an Apple chip (M1 or newer).** Open *Terminal* and paste:
+
+```
+curl -fsSL https://raw.githubusercontent.com/xabiper/glide/main/install.sh | bash
+```
+
+**Windows 10 or 11.** Open *PowerShell* from the Start menu and paste:
+
+```
+irm https://raw.githubusercontent.com/xabiper/glide/main/install.ps1 | iex
+```
+
+Only paste commands like this from people you trust. You can read what these do first: [install.sh](install.sh), [install.ps1](install.ps1).
+
+### Or download it
+
+- **Windows:** [Glide-Setup.exe](https://github.com/xabiper/glide/releases/latest/download/Glide-Setup.exe)
+- **Mac:** [Glide-Mac.dmg](https://github.com/xabiper/glide/releases/latest/download/Glide-Mac.dmg). Open it and drag Glide onto Applications.
+
+**This way your computer will warn you the first time.** Glide isn't signed with a paid Apple or Windows certificate, so they can't tell who made it.
+
+- **Windows:** *Windows protected your PC* appears. Choose *More info*, then *Run anyway*.
 - **Mac:** try to open Glide once, then go to *System Settings > Privacy & Security*, scroll down and choose *Open Anyway*.
 
-Only download Glide from this page.
+If Smart App Control is on, Windows may block Glide completely, whichever way you install it.
+
+Only get Glide from this page. After that it updates itself: when a new version is ready, a button appears at the top of the sidebar. Click it, or just close Glide and open it again.
 
 **To uninstall:** on Windows, go to *Settings > Apps > Installed apps*, find Glide and choose *Uninstall*. On a Mac, drag Glide from Applications to the Bin. [What stays behind](PRIVACY.md#removing-your-data).
 
@@ -38,7 +60,7 @@ Glide has no tracking and no server of its own. It does contact a few services, 
 
 ## Code signing policy
 
-Glide's downloads are not signed with a Windows or Apple certificate yet. When that changes, this section will say who provides the certificate.
+Glide's downloads are not signed with a certificate that Windows or Apple trust. The Mac app has a home-made one (*Glide Local Signing*), only so that macOS remembers its permissions between updates.
 
 - **Committers and reviewers:** [xabiper](https://github.com/xabiper)
 - **Approvers:** [xabiper](https://github.com/xabiper)

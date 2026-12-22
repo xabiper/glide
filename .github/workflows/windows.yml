@@ -46,7 +46,14 @@ jobs:
           export GLIDE_KEY="$PWD/throwaway.pem"
           GLIDE_VERSION=90.0.0 GLIDE_OUT="$PWD/out/old" node build/release.mjs --only=win
           GLIDE_VERSION=90.0.1 GLIDE_OUT="$PWD/out/new" node build/release.mjs --only=win
-          powershell -NoProfile -c "Start-Process -Wait 'out/old/ship/Glide-Setup.exe' -ArgumentList '/S'"
+          # The one-line install from the README, first with a damaged download (must refuse), then for real.
+          mkdir -p out/bad && cp out/old/ship/* out/bad/ && echo x >> out/bad/Glide-Setup.exe
+          python -m http.server 8123 --bind 127.0.0.1 -d out > /dev/null 2>&1 & SERVER=$!; sleep 3
+          export GLIDE_QUIET=1
+          if GLIDE_FROM=http://127.0.0.1:8123/bad powershell -NoProfile -c "Get-Content install.ps1 -Raw | iex"; then echo "FAIL a damaged download was installed"; exit 1; fi
+          test ! -e "$LOCALAPPDATA/Programs/Glide/Glide.exe"
+          GLIDE_FROM=http://127.0.0.1:8123/old/ship powershell -NoProfile -c "Get-Content install.ps1 -Raw | iex"
+          kill $SERVER
           EXE="$LOCALAPPDATA\\Programs\\Glide\\Glide.exe"; ls -la "$LOCALAPPDATA/Programs/Glide" | head -5
           reg query "HKCU\\Software\\RegisteredApplications" //v Glide
           node test/update-e2e.mjs "$EXE" out/new/ship click

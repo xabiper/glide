@@ -1,4 +1,5 @@
 // Builds the Mac app. Run: node build/pack.mjs <new folder>
+import { sign } from './mac-sign.mjs';
 import { packager } from '@electron/packager';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -24,6 +25,6 @@ const [out] = await packager({
   },
 });
 const appPath = path.join(out, 'Glide.app');
-execFileSync('codesign', ['--force', '--deep', '-s', '-', appPath], { stdio: 'ignore' });
+if (!sign(appPath)) console.log('Signed with a throwaway signature (no certificate here).');
 execFileSync('codesign', ['--verify', '--deep', appPath]);
 console.log(appPath);
