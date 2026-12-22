@@ -30,7 +30,7 @@ jobs:
         run: |
           ok=0
           node test/all.mjs core core2 || ok=1
-          node test/all.mjs ov priv pill || ok=1
+          node test/all.mjs ov priv pill themes || ok=1
           node test/all.mjs ai ai2 || ok=1
           node test/all.mjs drag drag2 accounts || ok=1
           node test/all.mjs notes notes2 || ok=1

@@ -23,11 +23,12 @@ module.exports = async ({ app, shells, webContents }) => {
   const js = c => wc.executeJavaScript(`(async()=>{const r=await (${c.replace(/;$/, '')});try{return structuredClone(r)}catch{return null}})()`, true), cmd = (name, arg) => wc.send('ev', { type: 'cmd', name, arg }); let n = 0;
   const shot = async name => { let i; for (let k = 0; k < 4 && !i; k++) i = await wc.capturePage().catch(() => wait(250)); if (!i) return console.log('no shot', name); fs.writeFileSync(path.join(OUT, `${String(++n).padStart(2, '0')}-${name}.jpg`), i.resize({ width: 1200 }).toJPEG(82)); };
   const res = []; const ok = (name, v) => { res.push([!!v, name]); console.log(v ? 'ok  ' : 'FAIL', name); };
-  const guest = async () => webContents.fromId(await js('target()?.wcId||0')); const mods = { cmd: [process.platform === 'darwin' ? 'meta' : 'control'], shift: ['shift'], wheel: [process.platform === 'darwin' ? 'alt' : 'control'] };
+  const guest = async () => { let g; for (let i = 0; i < 100; i++) { const id = await js('target()?.wcId||0'); g = id && webContents.fromId(id); if (g && !g.isLoadingMainFrame() && g.getURL() !== 'about:blank') return g; await wait(100); } return g; }; const mods = { cmd: [process.platform === 'darwin' ? 'meta' : 'control'], shift: ['shift'], wheel: [process.platform === 'darwin' ? 'alt' : 'control'] };
   const click = (w, x, y, modifiers = []) => { for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) w.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers }); };
   const clickEl = async (sel, m) => { const g = await guest(), r = await g.executeJavaScript(`(()=>{const r=document.querySelector('${sel}').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`); click(g, ...r, m); };
   const type = async t => { for (const c of t) { wc.sendInputEvent({ type: 'char', keyCode: c }); await wait(12); } }, key = k => { wc.sendInputEvent({ type: 'keyDown', keyCode: k }); wc.sendInputEvent({ type: 'keyUp', keyCode: k }); };
   for (let i = 0; i < 100 && !await js('booted').catch(() => false); i++) await wait(200); // slow computers take a while to start
+  if (process.env.CI && !/(worlds|themes|fx)\.js$/.test(process.env.STEPS)) await js(`(S.spaces.forEach(s=>s.world='currents'),hue())`); // test computers have no graphics chip, so drawing the rain there slows everything down
   try { await require(process.env.STEPS)({ app, win, wc, js, cmd, shot, ok, guest, click, clickEl, type, key, wait, U, mods, shells, webContents }); } catch (e) { console.log('THREW', e.stack); }
   console.log('console:', log.length ? '\n' + [...new Set(log)].join('\n') : 'clean'); console.log(res.filter(r => r[0]).length + '/' + res.length + ' passed'); app.exit(0);
 };

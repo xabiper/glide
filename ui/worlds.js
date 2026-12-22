@@ -141,15 +141,15 @@ WORLDS.names = ['rain', 'sky', 'ink', 'currents'];
 
 /* Runs whichever world the current space uses; sleeps when the page is hidden or another app is in front. */
 const World = (() => {
-  const host = $('#start'), flow = $('#flow'); let name = '', w = null, cv = null, on = false, raf = 0, last = 0, t = 40, W = 0, H = 0, hue = 220, touched = 0;
+  const host = $('#start'), flow = $('#flow'); let name = '', w = null, cv = null, on = false, raf = 0, last = 0, t = 40, W = 0, H = 0, hue = 220, touched = 0, slow = 0, pace = 16;
   const awake = () => on && !document.hidden && (document.hasFocus() || glide.test);
   const colours = () => { const e = h('span', { style: { color: 'var(--page)', transition: 'none' } }); document.body.append(e); const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); c.fillStyle = getComputedStyle(e).color; c.fillRect(0, 0, 1, 1); e.remove(); return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v / 255); };
   function size() { const r = host.getBoundingClientRect(); if (!r.width || !w) return; W = r.width; H = r.height; w.size(W, H, Math.min(devicePixelRatio, 1.5)); }
   function tone() { const d = w ? w.tone() : ''; host.classList.toggle('t-dark', d === 'dark'); host.classList.toggle('t-light', d === 'light'); }
-  function frame(now) { raf = 0; if (!w || !awake()) return; raf = requestAnimationFrame(frame); if (now - touched > 25000 && now - last < 32) return; const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; t += dt; w.frame(t, dt); }
+  function frame(now) { raf = 0; if (!w || !awake()) return; raf = requestAnimationFrame(frame); if (now - touched > 25000 && now - last < 32) return; const gap = Math.min(300, now - last); pace += (gap - pace) * .06; slow = pace > 65 ? slow + gap : 0; if (slow > 2500 && (!glide.test || api.strict)) { slow = 0; api.tooSlow = true; set('currents'); toast('This computer is a bit slow for that theme, so Glide picked a lighter one', { ic: 'palette', ms: 6000, key: 'world' }); return; } const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; t += dt; w.frame(t, dt); }
   const kick = () => { if (w && !raf && awake()) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   function set(n) {
-    if (!WORLDS[n]) n = 'currents'; if (n === name) return; name = n; const old = cv, ow = w; w = cv = null;
+    if (!WORLDS[n] || api.tooSlow) n = 'currents'; if (n === name) return; name = n; const old = cv, ow = w; w = cv = null;
     if (WORLDS[n].make) { try { cv = h('canvas.world'); w = WORLDS[n].make(cv); flow.after(cv); size(); api.tint(); if (W) for (let i = 0; i < (n === 'ink' ? 40 : 2); i++) w.frame(t += .016, .016); anim(cv, [{ opacity: 0 }, { opacity: 1 }], 700, 'ease'); } catch (e) { console.error('world', n, e.message); cv?.remove(); w = cv = null; } }
     host.classList.toggle('gl', !!w); tone(); Flow.run(on && !w); if (old) anim(old, [{ opacity: 1 }, { opacity: 0 }], 700, 'ease').onfinish = () => { old.remove(); ow.end(); }; touched = performance.now(); kick();
   }

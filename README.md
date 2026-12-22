@@ -1,6 +1,6 @@
 # Glide
 
-A calm, quick web browser with living start pages, a 3D tab wall and a built-in assistant. Made with Electron.
+A calm, quick web browser with ten living start pages, a 3D tab wall and a built-in assistant. Made with Electron.
 
 ## Get it
 

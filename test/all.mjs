@@ -1,7 +1,7 @@
 // Runs step files side by side, each in a fresh profile, muted.   node test/all.mjs [names…]
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module';
 const root = path.resolve(import.meta.dirname, '..'), electron = createRequire(import.meta.url)('electron'), LIMIT = +process.env.LIMIT || 80;
-const names = process.argv.slice(2).length ? process.argv.slice(2) : ['core', 'core2', 'ov', 'priv', 'worlds', 'fx', 'pill', 'ai', 'ai2', 'drag', 'drag2', 'accounts', 'notes', 'notes2', ...(process.env.TALK ? ['hear'] : [])];
+const names = process.argv.slice(2).length ? process.argv.slice(2) : ['core', 'core2', 'ov', 'priv', 'worlds', 'themes', 'fx', 'pill', 'ai', 'ai2', 'drag', 'drag2', 'accounts', 'notes', 'notes2', ...(process.env.TALK ? ['hear'] : [])];
 const run = process.env.RUN || path.join(os.tmpdir(), 'glide-t-' + Date.now()); let bad = 0;
 await Promise.all(names.map(n => new Promise(done => {
   const d = path.join(run, n); fs.mkdirSync(path.join(d, 'dl'), { recursive: true }); let log = '';
