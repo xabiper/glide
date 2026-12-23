@@ -2,8 +2,8 @@
 // Glide Music. The names, covers and charts come from Apple's public catalogue. Full songs play in YouTube's own official player, which stays on screen, and songs
 // from Audius, where artists share them for free, play straight from there. Nothing is downloaded or kept, and no player is taken apart. With No ads on, YouTube is not used at all. Your own files are in music-files.js.
 const { app, session, BrowserWindow } = require('electron');
-const fs = require('fs'), path = require('path'), files = require('./music-files');
-const HOSTS = { apple: 'https://itunes.apple.com', charts: 'https://rss.marketingtools.apple.com', audius: 'https://api.audius.co', results: 'https://www.youtube.com/results', player: 'https://www.youtube.com/iframe_api', frames: 'https://www.youtube-nocookie.com' }; // tests put a pretend service here
+const fs = require('fs'), path = require('path'), files = require('./music-files'), account = require('./music-account');
+const HOSTS = { apple: 'https://itunes.apple.com', charts: 'https://rss.marketingtools.apple.com', audius: 'https://api.audius.co', results: 'https://www.youtube.com/results', player: 'https://www.youtube.com/iframe_api', frames: 'https://www.youtube-nocookie.com', signed: 'https://www.youtube.com' }; // tests put a pretend service here
 const PAGE = 'http://glide.localhost/player', MINE = 'http://glide.localhost/mine/', PART = 'persist:glide-music', PRIVATE_PART = 'glide-music-private';
 const file = n => path.join(app.getPath('userData'), n), wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -92,9 +92,9 @@ async function find(s, quiet) { // -> { videos: [ids] } or { audio: url }
 
 /* ---------- the player ---------- */
 // One small page of ours with YouTube's official player in it, and a sound element for songs from Audius and short previews. It has its own cookies, so it doesn't know who you are on YouTube.
-const HTML = () => `<!doctype html><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Glide Music</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#v,#v iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style><div id="v"></div><audio id="a"></audio><script>
+const HTML = frames => `<!doctype html><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Glide Music</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#v,#v iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style><div id="v"></div><audio id="a"></audio><script>
 let Y=null,ready=null,now=null,vol=80;const A=document.getElementById('a'),say=m=>glidePlayer.say({...m,tag:now&&now.tag}),V=document.getElementById('v');
-const yt=()=>ready||=new Promise((ok,no)=>{const s=document.createElement('script');s.src=${JSON.stringify(HOSTS.player)};s.onerror=()=>{ready=null;no()};window.onYouTubeIframeAPIReady=()=>{V.innerHTML='<div id="p"></div>';Y=new YT.Player('p',{width:'100%',height:'100%',host:${JSON.stringify(HOSTS.frames)},playerVars:{playsinline:1,rel:0,fs:0,origin:location.origin},events:{onReady:()=>ok(),onStateChange:e=>{if(!now||now.k!=='yt')return;const s={0:'ended',1:'playing',2:'paused',3:'loading'}[e.data];if(s)say({k:'state',s,t:Y.getCurrentTime(),d:Y.getDuration()})},onError:e=>{if(now&&now.k==='yt')say({k:'error',code:e.data})}}})};document.head.append(s)});
+const yt=()=>ready||=new Promise((ok,no)=>{const s=document.createElement('script');s.src=${JSON.stringify(HOSTS.player)};s.onerror=()=>{ready=null;no()};window.onYouTubeIframeAPIReady=()=>{V.innerHTML='<div id="p"></div>';Y=new YT.Player('p',{width:'100%',height:'100%',host:${JSON.stringify(frames)},playerVars:{playsinline:1,rel:0,fs:0,origin:location.origin},events:{onReady:()=>ok(),onStateChange:e=>{if(!now||now.k!=='yt')return;const s={0:'ended',1:'playing',2:'paused',3:'loading'}[e.data];if(s)say({k:'state',s,t:Y.getCurrentTime(),d:Y.getDuration()})},onError:e=>{if(now&&now.k==='yt')say({k:'error',code:e.data})}}})};document.head.append(s)});
 const hush=()=>{A.pause();A.removeAttribute('src');A.load()};
 window.player={
  async yt(id,t,tag){now={k:'yt',tag};hush();try{await yt()}catch{return say({k:'error',code:'offline'})}if(now.tag!==tag)return;Y.setVolume(vol);Y.loadVideoById({videoId:id,startSeconds:t||0})},
@@ -109,8 +109,9 @@ say({k:'ready'});
 </script>`;
 function sessionFor(isPrivate) {
   const ses = session.fromPartition(isPrivate ? PRIVATE_PART : PART); if (ses.glideReady) return ses; ses.glideReady = true;
-  ses.protocol.handle('http', r => { const u = new URL(r.url); if (!isPrivate && r.url.startsWith(MINE)) return files.serve(u.pathname.slice(6), r.headers.get('range')); return u.host === 'glide.localhost' && u.pathname === '/player' ? new Response(HTML(), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : u.hostname === '127.0.0.1' && HOSTS.apple.startsWith('http://127.0.0.1') ? fetch(r.url, { headers: r.headers.get('range') ? { range: r.headers.get('range') } : {} }) : new Response('', { status: 404 }); });
-  ses.setPermissionRequestHandler((_w, p, cb) => cb(/^(fullscreen|mediaKeySystem|storage-access)$/.test(p))); ses.setPermissionCheckHandler((_w, p) => /^(fullscreen|mediaKeySystem|storage-access)$/.test(p)); ses.on('will-download', e => e.preventDefault()); return ses;
+  ses.protocol.handle('http', async r => { const u = new URL(r.url); if (!isPrivate && r.url.startsWith(MINE)) return files.serve(u.pathname.slice(6), r.headers.get('range')); return u.host === 'glide.localhost' && u.pathname === '/player' ? new Response(HTML(!isPrivate && await account.linked() ? HOSTS.signed : HOSTS.frames), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : u.hostname === '127.0.0.1' && HOSTS.apple.startsWith('http://127.0.0.1') ? fetch(r.url, { headers: r.headers.get('range') ? { range: r.headers.get('range') } : {} }) : new Response('', { status: 404 }); });
+  ses.setPermissionRequestHandler((_w, p, cb) => cb(/^(fullscreen|mediaKeySystem|storage-access)$/.test(p))); ses.setPermissionCheckHandler((_w, p) => /^(fullscreen|mediaKeySystem|storage-access)$/.test(p)); ses.on('will-download', e => e.preventDefault());
+  if (account.own.ua) ses.webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*', 'https://accounts.youtube.com/*'] }, (d, cb) => cb({ requestHeaders: { ...d.requestHeaders, 'User-Agent': account.own.ua } })); return ses;
 }
 const partition = isPrivate => isPrivate ? PRIVATE_PART : PART;
 // The window asks for the player's page. It gets no Node, a bridge that can only report, and can't be sent anywhere else.
@@ -118,6 +119,6 @@ function attach(prefs, params, isPrivate) { sessionFor(isPrivate); for (const k 
 const isPlayer = wc => [PART, PRIVATE_PART].some(p => wc.session === session.fromPartition(p));
 function wire(wc, open) { wc.on('will-navigate', e => { if (e.url !== PAGE) { e.preventDefault(); } }); wc.setWindowOpenHandler(({ url }) => { if (/^https:\/\/(www\.)?youtube\.com\//.test(url)) open(url); return { action: 'deny' }; }); }
 
-const OPS = { load: (_a, p) => p ? null : load(), save: (v, p) => p ? false : save(v), search, home, album: openAlbum, artist: openArtist, find: (s, p) => find(s, p), choose: (_a, p, win) => p ? { songs: [] } : files.choose(win), add: (l, p) => p || !Array.isArray(l) ? { songs: [] } : files.add(l), forget: (id, p) => p ? false : files.forget(id) };
-async function call(op, a, isPrivate, win) { if (!Object.hasOwn(OPS, op)) return { error: 'unknown' }; try { return await OPS[op](a, isPrivate, win); } catch (e) { return { error: /^(busy|unknown|offline)$/.test(e.message) ? e.message : 'offline' }; } }
-module.exports = { HOSTS, PAGE, partition, attach, isPlayer, wire, call, rate, shut, cache };
+const OPS = { load: (_a, p) => p ? null : load(), save: (v, p) => p ? false : save(v), search, home, album: openAlbum, artist: openArtist, find: (s, p) => find(s, p), account: async (a, p, win, link) => { if (p) return { on: false, premium: null }; sessionFor(false); return a === 'in' ? account.signIn(win, link) : a === 'out' ? account.signOut() : { on: await account.linked(), premium: null }; }, choose: (_a, p, win) => p ? { songs: [] } : files.choose(win), add: (l, p) => p || !Array.isArray(l) ? { songs: [] } : files.add(l), forget: (id, p) => p ? false : files.forget(id) };
+async function call(op, a, isPrivate, win, link) { if (!Object.hasOwn(OPS, op)) return { error: 'unknown' }; try { return await OPS[op](a, isPrivate, win, link); } catch (e) { return { error: /^(busy|unknown|offline)$/.test(e.message) ? e.message : 'offline' }; } }
+module.exports = { account, HOSTS, PAGE, partition, attach, isPlayer, wire, call, rate, shut, cache };

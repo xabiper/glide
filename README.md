@@ -70,6 +70,8 @@ Names, covers and charts come from Apple's public catalogue. Full songs play in 
 
 To skip ads, press **No ads**: YouTube is then never used, and only your own songs and free ones from Audius play. Add your own song files (MP3, M4A, FLAC, WAV, AAC, OGG, Opus) under **Your songs**, or drag them in. They stay where they are and play without internet.
 
+Music isn't signed in to YouTube, even when your tabs are, so what you play stays out of your YouTube history and suggestions. If you have YouTube Premium, press the account button in Music and sign in there: songs then play without ads, and count in that account's history. Signing out is in the same place.
+
 If a song can't be played in full, Music says so and offers the 30 second preview.
 
 ## Google accounts

@@ -13,11 +13,13 @@ if (WIN) app.setAppUserModelId('local.glide.browser');
 if (process.env.GLIDE_TEST && !app.isPackaged) process.on('uncaughtException', e => { console.log('THREW', e.stack); process.exit(1); });
 if (process.env.GLIDE_TEST && !process.env.GLIDE_HEAR) app.commandLine.appendSwitch('mute-audio'); // tests stay silent
 if (process.env.GLIDE_TEST && WIN) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // test windows cover each other, and Windows would stop drawing the lower one
+if (process.env.GLIDE_TEST && !WIN) app.commandLine.appendSwitch('disable-backgrounding-occluded-windows'); // the same on a Mac, where a covered window stops drawing
 if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-mock-keychain'); // tests never open somebody's real keychain
 if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-fake-device-for-media-stream'); // and never touch a real microphone or camera
 // Present as the Chromium version we really are, without app tokens that make sites serve broken pages.
 const signIn = u => /^https:\/\/accounts\.(google|youtube)\.com\//.test(u || '');
 const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still says Electron
+require('./music-account').own.ua = HONEST_UA;
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
@@ -462,7 +464,7 @@ handle('dl', (_s, id, action, file) => {
   return true;
 });
 handle('reveal', (_s, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
-handle('clearData', async s => { const ses = session.fromPartition(s.partition); await ses.clearStorageData(); await ses.clearCache(); });
+handle('clearData', async s => { const ses = session.fromPartition(s.partition); await ses.clearStorageData(); await ses.clearCache(); if (!s.isPrivate) await music.account.signOut(); });
 app.on('before-quit', () => { session.fromPartition(MAIN_PARTITION).cookies.flushStore().catch(() => {}); }); // sign-ins are safely on disk before Glide closes or updates
 handle('makeDefault', () => WIN ? shell.openExternal('ms-settings:defaultapps?registeredAppUser=Glide') : app.setAsDefaultProtocolClient('http') && app.setAsDefaultProtocolClient('https'));
 handle('isDefault', () => WIN ? app.getApplicationNameForProtocol('https://') === 'Glide' : app.isDefaultProtocolClient('https'));
@@ -486,7 +488,7 @@ const NOTES = {
   seek: (o, s) => { const wc = guestOf(s, o.wcId); return wc ? notes.seek(wc, o.t) : false; }, show: f => notes.show(String(f)), load: () => readJSON('assistant/notes.json', []), save: l => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/notes.json', l); },
 };
 handle('notes', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(NOTES, op)) throw new Error('not allowed'); return NOTES[op](a, s); });
-handle('music', (s, op, a) => music.call(op, a, s.isPrivate, s.win));
+handle('music', (s, op, a) => music.call(op, a, s.isPrivate, s.win, url => s.win.webContents.send('ev', { type: 'open', url, how: 'foreground' })));
 handle('winButton', (s, b) => { const w = s.win; if (b === 'min') w.minimize(); if (b === 'max') w.isMaximized() ? w.unmaximize() : w.maximize(); if (b === 'close') w.close(); });
 handle('update', () => update.status);
 handle('checkUpdate', () => update.check());

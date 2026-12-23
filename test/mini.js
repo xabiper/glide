@@ -29,7 +29,7 @@ module.exports = async ({ app, win, shells, js, shot, ok, wait, U }) => {
   await js(`(S.sideW=208,document.documentElement.style.setProperty('--sw','208px'))`); await wait(700); ok('fits the narrowest sidebar', await seen()); await js(`(S.settings.theme='dark',pushSettings(),1)`); await wait(500); await shot('narrow-dark'); await js(`(S.sideW=252,document.documentElement.style.setProperty('--sw','252px'),S.settings.theme='light',pushSettings(),1)`);
   await js(`$('#mini [aria-label="Play"]').click()`); ok('play goes on where it was', await until(`Music.playing()&&Music.st.pos>19&&$('#playing').classList.contains('on')`)); await js('(Music.quit(),1)'); await wait(500); await js(`$('#mini [aria-label="Next"]').click()`); ok('next', await until(`Music.st.q[Music.st.qi].t!=='Porch Light'`)); await js('(Music.quit(),1)'); await wait(400);
   await js(`(toggleSide(),1)`); await wait(700); await js('(reveal(true),1)'); await wait(700); ok('also in a sidebar that slides out', await seen()); await shot('slides-out'); await js('(reveal(false),toggleSide(),1)'); await wait(700);
-  await js(`(S.settings.mini=false,Music.small(),1)`); await wait(600); ok('can be switched off', await js(`$('#mini').getBoundingClientRect().height<2`)); await js(`(S.settings.mini=true,Music.small(),1)`);
+  await js(`(S.settings.mini=false,Music.small(),1)`); ok('can be switched off', await until(`$('#mini').getBoundingClientRect().height<2`)); await js(`(S.settings.mini=true,Music.small(),1)`);
 
   // no ads
   await js(`(Music.show({v:'home'}),1)`); await wait(500); await js(`$('.mu-ads').click()`); ok('No ads switches on', await js(`Music.lib.noads&&$('.mu-ads').classList.contains('on')`)); await wait(500); await shot('no-ads'); asked = 0;
