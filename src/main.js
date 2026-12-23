@@ -464,7 +464,7 @@ assistant.start({
   picture, page: id => { const s = mainShell(); return s && guestOf(s, id); },
 });
 const ASSIST = {
-  info: () => assistant.info(), send: o => assistant.send(o), stop: () => assistant.stop(), answer: a => assistant.answer(a.id, a.ok, a.always), reset: () => assistant.reset(), memory: m => assistant.setMemory(m),
+  info: () => assistant.info(), send: o => assistant.send(o), stop: () => assistant.stop(), answer: a => assistant.answer(a.id, a.ok, a.always), reset: () => assistant.reset(), use: u => assistant.setUse(u), memory: m => assistant.setMemory(m),
   reply: a => { uiCalls.get(a.id)?.(a.r); }, loadChats: () => readJSON('assistant/chats.json', []), saveChats: c => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/chats.json', c); },
 };
 handle('assist', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(ASSIST, op)) throw new Error('not allowed'); return ASSIST[op](a); });

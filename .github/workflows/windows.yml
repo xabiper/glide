@@ -15,6 +15,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: node test/rules.js
+      - run: node test/pick.js
       - run: node test/vault-unit.js
       - run: node build/make-listen.mjs
       - name: A talking file for the notes tests
@@ -35,6 +36,7 @@ jobs:
           node test/all.mjs ov priv pill || ok=1
           node test/all.mjs themes || ok=1
           node test/all.mjs glass glass2 glass3 skins || ok=1
+          node test/all.mjs duo duo2 || ok=1
           node test/all.mjs ai ai2 || ok=1
           node test/all.mjs vault || ok=1
           node test/all.mjs drag drag2 scroll nap accounts choose || ok=1

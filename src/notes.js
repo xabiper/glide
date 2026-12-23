@@ -125,15 +125,15 @@ function material(o) {
   let words = o.lines.map(l => `[${clock(num(l.at))}] ${clean(l.text, 4000)}`).join('\n'), cut = ''; if (words.length > 420000) { words = words.slice(0, 420000); cut = '\n(The rest was too long to include. Say so at the end of the notes.)'; }
   const i = o.info || {}, p = o.opt || {}, only = p.from != null || p.to != null ? `\n(Only the part from ${clock(num(p.from))} to ${p.to == null ? 'the end' : clock(p.to)}. Take notes on this part only.)` : ''; return `<page>\nTitle: ${clean(i.title || o.title, 200)}\n${i.by ? `By: ${clean(i.by, 120)}\n` : ''}Address: ${clean(o.url, 300)}\n${i.about ? `Description: ${clean(i.about, 3000)}\n` : ''}${i.text ? `Text on the page: ${clean(i.text, 5000)}\n` : ''}</page>\n\n<transcript from="${o.src === 'captions' ? 'captions' : 'listening, so some words may be wrong'}">\n${words}${cut}\n</transcript>${only}`;
 }
-async function write(o) { // { id, lines, info, title, url, src, focus, model, session, md, ask }
-  writing?.stop(); const run = async session => {
+async function write(o) { // { id, lines, info, title, url, src, focus, session, md, ask }
+  writing?.stop(); const level = o.ask ? 'normal' : /deep/i.test(o.opt?.depth) ? 'deep' : /short/i.test(o.opt?.amount) && /basics/i.test(o.opt?.depth) ? 'quick' : 'normal', run = async session => {
     const text = session ? o.ask : `${material(o)}\n\n${o.live ? 'It is still going, so these are the notes so far. ' : ''}${wishes({ ...o.opt, ...(o.ask ? { count: 0 } : {}) })}\n${o.ask ? `<notes>\n${o.md}\n</notes>\n\nThe person says: ${clean(o.ask, 2000)}` : 'Write the notes.'}`;
-    const w = writing = assistant.once({ model: o.model, system: SYSTEM, text, session, onText: t => { if (writing === w) tell({ id: o.id, k: 'md', text: t }); } });
+    const w = writing = assistant.once({ level, system: SYSTEM, text, session, onText: t => { if (writing === w) tell({ id: o.id, k: 'md', text: t }); } });
     try {
       let r = await w.done; const n = o.ask ? 0 : countOf(o.opt);
       for (let i = 0; n && i < 2 && writing === w; i++) { // the number has to be right, so count it and send it back if it isn't
-        const has = tally(r.text), off = Math.abs(has - n); if (!off || !r.session || has < n && saysSo(r.text)) break; tell({ id: o.id, k: 'counting' });
-        const f = assistant.once({ model: o.model, system: SYSTEM, session: r.session, onText: () => {}, text: `That has ${has} notes, but the person asked for exactly ${n}. Give the full notes again with exactly ${n} bullets in total: ${has > n ? `merge or leave out the ${has - n} least important` : `add ${n - has} more that were really said`}, and keep the rest as it is. ${has < n ? "If there really isn't more worth noting, keep what you have and end with one line in *italics* that says so. " : ''}Only the notes, nothing about this message.` });
+        const has = tally(r.text), off = Math.abs(has - n); if (!off || has < n && saysSo(r.text)) break; tell({ id: o.id, k: 'counting' });
+        const f = assistant.once({ level, system: SYSTEM, session: r.session, onText: () => {}, text: `${r.session ? '' : `${text}\n\n<notes>\n${r.text}\n</notes>\n\n`}That has ${has} notes, but the person asked for exactly ${n}. Give the full notes again with exactly ${n} bullets in total: ${has > n ? `merge or leave out the ${has - n} least important` : `add ${n - has} more that were really said`}, and keep the rest as it is. ${has < n ? "If there really isn't more worth noting, keep what you have and end with one line in *italics* that says so. " : ''}Only the notes, nothing about this message.` });
         w.stop = f.stop; const r2 = await f.done.catch(() => null); if (!r2) break; if (Math.abs(tally(r2.text) - n) <= off) r = r2; else break;
       }
       if (writing === w) { writing = null; tell({ id: o.id, k: 'written', text: r.text, session: r.session }); } }

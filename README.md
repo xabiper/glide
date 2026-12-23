@@ -40,7 +40,9 @@ Only get Glide from this page. After that it updates itself: when a new version 
 
 ## The assistant
 
-Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things in, scroll to the part you need, sort your tabs, drag and drop things on a page, move Glide's own windows and bookmarks around, and look at photos, PDFs and text files. It needs [Claude Code](https://claude.com/product/claude-code) installed and signed in on your computer, and uses that account.
+Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things in, scroll to the part you need, sort your tabs, drag and drop things on a page, move Glide's own windows and bookmarks around, and look at photos, PDFs and text files. It needs [Claude Code](https://claude.com/product/claude-code) or [Codex](https://developers.openai.com/codex) (the ChatGPT app has it built in) installed and signed in on your computer, and uses that account.
+
+With both, Glide picks who answers and how hard it thinks: Claude for quick jobs, reading, writing and research, Codex for code, the terminal and tables of data. If one is used up or unavailable, the other takes over, and either can pass a job on when it turns out to be harder than it looked. Each answer shows who wrote it. Say “use Codex” or “ask Claude” to choose yourself, or switch one off in the + menu. Codex runs without its own terminal, file access or plugins, so it can only use Glide's tools, which ask first.
 
 Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. It isn't available in private windows.
 

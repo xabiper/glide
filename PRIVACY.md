@@ -22,7 +22,7 @@ Private windows don't save history, and their cookies are removed when you close
 | A video or song plays in another tab | A request for its cover picture | The website it comes from | |
 | Glide starts, then every 30 minutes | A request for the newest version number, and the download if there is one | GitHub | |
 | Glide starts, if its lists are over 3 days old | A request for the ad-block lists | GitHub | |
-| You use the assistant or Notes | What you write, files you add, and what it needs for the job, such as the text or a picture of a page, your tab names and addresses, or a video's words | Anthropic, through the Claude Code app and account on your computer | Don't use them. They do nothing until you ask |
+| You use the assistant or Notes | What you write, files you add, and what it needs for the job, such as the text or a picture of a page, your tab names and addresses, or a video's words | Anthropic, through the Claude Code app and account on your computer, or OpenAI, through the Codex app and account on your computer. If you have both, Glide picks one for each request, may pass it to the other, and passes along what was said before in that chat | Don't use them. They do nothing until you ask. You can switch Claude or Codex off in the assistant's + menu |
 | Notes has to listen for the first time | A request to download the speech model (about 100 MB) | Hugging Face | Only happens if you start it |
 
 As with any request on the internet, these services can see your IP address. When Notes listens to a page, the sound is turned into text on your computer and is not sent anywhere. Only the words are.
