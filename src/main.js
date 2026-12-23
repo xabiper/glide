@@ -504,12 +504,13 @@ assistant.start({
   send: m => mainShell()?.win.webContents.send('ev', m),
   ui: (name, args) => new Promise(res => { const s = mainShell(); if (!s) return res({ error: 'Glide has no window open.' }); const id = ++uiSeq, t = setTimeout(() => { uiCalls.delete(id); res({ error: 'Glide did not answer.' }); }, 20000); uiCalls.set(id, r => { clearTimeout(t); uiCalls.delete(id); res(r); }); s.win.webContents.send('ev', { type: 'assist-call', id, name, args }); }),
   picture, page: id => { const s = mainShell(); return s && guestOf(s, id); },
+  async paste(wc, img) { const text = clipboard.readText(), had = clipboard.readImage(); if (!await copyPicture(img)?.then(() => true)) { if (!process.env.GLIDE_TEST) throw new Error('The clipboard is busy.'); return; } wc.paste(); setTimeout(() => { if (!had.isEmpty()) copyPicture(had); else clipboard.writeText(text); }, 2500); }, // what they had copied comes back
 });
 const ASSIST = {
   info: () => assistant.info(), send: o => assistant.send(o), stop: () => assistant.stop(), answer: a => assistant.answer(a.id, a.ok, a.always), reset: () => assistant.reset(), use: u => assistant.setUse(u), memory: m => assistant.setMemory(m),
-  reply: a => { uiCalls.get(a.id)?.(a.r); }, loadChats: () => readJSON('assistant/chats.json', []), saveChats: c => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/chats.json', c); },
+  reply: a => { uiCalls.get(a.id)?.(a.r); }, loadChats: () => readJSON('assistant/chats.json', []), keepFile: a => assistant.file.keep(a), saveFile: id => assistant.file.save(id), dropFiles: ids => assistant.file.drop(ids), getFile: id => assistant.file.get(id), dragFile: async (id, s) => { const f = assistant.file.out(id); if (!f) return; const i = nativeImage.createFromPath(f), icon = i.isEmpty() ? await app.getFileIcon(f) : i.resize({ width: 96 }); if (!process.env.GLIDE_TEST) s.win.webContents.startDrag({ file: f, icon }); }, copyFile: async id => { const i = assistant.file.image(id); if (!i) return false; await copyPicture(i); return true; }, saveChats: c => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/chats.json', c); },
 };
-handle('assist', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(ASSIST, op)) throw new Error('not allowed'); return ASSIST[op](a); });
+handle('assist', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(ASSIST, op)) throw new Error('not allowed'); return ASSIST[op](a, s); });
 notes.start(m => mainShell()?.win.webContents.send('ev', m));
 const NOTES = {
   begin(o, s) { const wc = guestOf(s, o.wcId); if (!wc) throw new Error('no page'); notes.begin({ wc, id: String(o.id), hear: !!o.hear, from: Number.isFinite(o.from) ? o.from : null, to: Number.isFinite(o.to) ? o.to : null }).catch(e => console.error('notes:', e.message)); }, finish: () => notes.finish(), drop: () => notes.drop(), write: o => notes.write(o), cancel: () => notes.cancel(), pdf: o => notes.pdf(o),

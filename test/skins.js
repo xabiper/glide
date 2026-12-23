@@ -8,7 +8,7 @@ module.exports = async ({ js, ok, wait, guest }) => {
   const go = async u => { await js(`navigate(active(),'${u}')`); await wait(1100); return look(); };
   nativeTheme.themeSource = 'light'; await js(`(S.settings.theme='light',S.settings.look='Brave',pushSettings(),1)`);
   for (const [name, u] of [['google', 'https://www.google.com/search?q=a'], ['duckduckgo', 'https://duckduckgo.com/?q=a'], ['bing', 'https://www.bing.com/search?q=a']]) {
-    let s = await go(u); console.log(name, JSON.stringify(s)); ok(name + ' looks like Brave', s.size === '21px' && s.colour === 'rgb(67, 79, 207)' && !s.flip);
+    let s = await go(u); for (let i = 0; i < 25 && s.size !== '21px'; i++) { await wait(200); s = await look(); } console.log(name, JSON.stringify(s)); ok(name + ' looks like Brave', s.size === '21px' && s.colour === 'rgb(67, 79, 207)' && !s.flip);
     await js(`(S.settings.theme='dark',pushSettings(),1)`); await wait(600); s = await look(); console.log(name, 'dark', JSON.stringify(s)); ok(name + ' follows dark mode', name === 'duckduckgo' ? s.colour === 'rgb(188, 198, 243)' && !s.flip : s.flip);
     await js(`(S.settings.look='Original',pushSettings(),1)`); await wait(500); s = await look(); ok(name + ' goes back to its own look', s.size !== '21px' && !s.flip); await js(`(S.settings.theme='light',S.settings.look='Brave',pushSettings(),1)`); await wait(300);
   }

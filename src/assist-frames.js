@@ -45,4 +45,14 @@ function make(C, f, session, box) {
   o.bring = async y => { if (!box.ok) return; try { const { object } = await C.send('DOM.resolveNode', { backendNodeId: box.node }, box.holder); await C.send('Runtime.callFunctionOn', { objectId: object.objectId, arguments: [{ value: y }], functionDeclaration: `function (y) { const at = this.getBoundingClientRect().top + y; if (at > 70 && at < innerHeight - 70) return; let d = at - innerHeight / 2; for (let p = this.parentElement; p && Math.abs(d) > 4; p = p.parentElement) if (p.scrollHeight > p.clientHeight + 8 && (p === document.scrollingElement || /auto|scroll|overlay/.test(getComputedStyle(p).overflowY))) { const was = p.scrollTop; p.scrollTo({ top: was + d, behavior: 'instant' }); d -= p.scrollTop - was; } }` }, box.holder); } catch { /* stays where it is */ } const b = await place(C, f.id, box.holder); if (b.ok) { o.x = b.x; o.y = b.y; } };
   return o;
 }
-module.exports = { connect, close, list };
+// Every place on the page that takes files, also hidden ones: many sites hide theirs behind a nice button.
+const TAKES = `(()=>{const l=[],walk=r=>{for(const e of r.querySelectorAll('*')){if(e.tagName==='INPUT'&&e.type==='file'&&!e.disabled)l.push(e);if(e.shadowRoot)walk(e.shadowRoot)}};walk(document);return l})()`;
+async function inputs(wc) {
+  const C = await connect(wc); if (!C) return { C: null, l: [] }; const top = (await C.send('Page.getFrameTree')).frameTree.frame, l = [];
+  for (const f of [{ id: top.id, session: '' }, ...await list(wc)]) try {
+    const { executionContextId: contextId } = await C.send('Page.createIsolatedWorld', { frameId: f.id, worldName: 'glide-assist' }, f.session), { result } = await C.send('Runtime.evaluate', { expression: TAKES, contextId }, f.session), { result: props } = await C.send('Runtime.getProperties', { objectId: result.objectId, ownProperties: true }, f.session);
+    for (const p of props) if (/^\d+$/.test(p.name) && p.value?.objectId) { const r = await C.send('Runtime.callFunctionOn', { objectId: p.value.objectId, returnByValue: true, functionDeclaration: `function(){const r=this.getBoundingClientRect(),t=this.closest('label')||(this.id&&document.querySelector('label[for="'+CSS.escape(this.id)+'"]'));return{accept:this.accept,many:this.multiple,label:(this.getAttribute('aria-label')||t?.innerText||this.name||'').trim().slice(0,80),seen:r.width>1&&r.height>1}}` }, f.session); l.push({ ...r.result.value, objectId: p.value.objectId, session: f.session }); }
+  } catch { /* that frame went away */ }
+  return { C, l };
+}
+module.exports = { connect, close, list, inputs };

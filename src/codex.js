@@ -23,10 +23,11 @@ function choose(models, level) {
 const why = e => { const c = typeof e?.codexErrorInfo === 'string' ? e.codexErrorInfo : Object.keys(e?.codexErrorInfo || {})[0] || '', t = String(e?.message || ''); return Object.assign(new Error(t || c), { kind: /usageLimit|SpendLimit|rateLimit/i.test(c) || /usage limit|rate limit/i.test(t) ? 'limit' : /unauthorized/i.test(c) || /log ?in|sign ?in|401/i.test(t) ? 'signin' : /Overloaded|Capacity/i.test(c) ? 'busy' : /Connection|Disconnected|TooManyFailed/i.test(c) ? 'net' : '' }); };
 
 class Codex {
+  // draw: only for making one picture, with its picture tool switched on and nothing else. Then on() also gets {t:'picture',data,limit}
   // on(event): {t:'block',kind} {t:'text',text} {t:'search',id,text,urls,done} {t:'usage',week,resets} {t:'done',error,stopped} {t:'gone',error}
-  constructor({ exe, cwd, env, on }) {
+  constructor({ exe, cwd, env, on, draw = false }) {
     Object.assign(this, { on, n: 0, calls: new Map(), buf: '', err: '', models: [], thread: null, turnId: null, dead: false });
-    const js = /\.[cm]?js$/.test(exe), args = ['app-server', ...OFF.flatMap(f => ['--disable', f]), '-c', 'notify=[]', '-c', 'web_search="live"', '-c', 'project_doc_max_bytes=0', '-c', 'history.persistence="none"'];
+    const js = /\.[cm]?js$/.test(exe), args = ['app-server', ...OFF.filter(f => !(draw && f === 'image_generation')).flatMap(f => ['--disable', f]), '-c', 'notify=[]', '-c', draw ? 'web_search="disabled"' : 'web_search="live"', '-c', 'project_doc_max_bytes=0', '-c', 'history.persistence="none"'];
     this.proc = spawn(js ? process.execPath : exe, js ? [exe, ...args] : args, { cwd, env: { ...env, ...(js ? { ELECTRON_RUN_AS_NODE: '1' } : {}) }, windowsHide: true, stdio: 'pipe' }); this.cwd = cwd;
     this.proc.stdin.on('error', () => {}); this.proc.stderr.on('data', d => { this.err = (this.err + d).slice(-2000); }); this.proc.stdout.setEncoding('utf8');
     this.proc.stdout.on('data', d => { this.buf += d; let i; while ((i = this.buf.indexOf('\n')) >= 0) { const l = this.buf.slice(0, i); this.buf = this.buf.slice(i + 1); if (!l.trim()) continue; let m; try { m = JSON.parse(l); } catch { continue; } this.got(m); } });
@@ -54,6 +55,7 @@ class Codex {
     if (m.method === 'item/agentMessage/delta') return this.on({ t: 'text', text: p.delta });
     if (m.method === 'item/started' || m.method === 'item/completed') {
       const done = m.method === 'item/completed'; if (it.type === 'commandExecution' || it.type === 'fileChange' || it.type === 'mcpToolCall' && it.server !== OURS) { try { this.foul(it.type === 'mcpToolCall' ? it.server : it.type); } catch (e) { this.dead = true; this.on({ t: 'gone', error: e.message, kind: 'old' }); } return; }
+      if (it.type === 'imageGeneration') { if (!done) return; const own = path.join(process.env.CODEX_HOME || path.join(HOME, '.codex'), 'generated_images') + path.sep; let data = it.result ? Buffer.from(it.result, 'base64') : null; if (it.savedPath && path.resolve(it.savedPath).startsWith(own)) { try { data ||= fs.readFileSync(it.savedPath); fs.rmSync(it.savedPath); fs.rmdirSync(path.dirname(it.savedPath)); } catch { /* the folder has others in it */ } } return this.on({ t: 'picture', data, limit: it.failure?.type === 'usageLimitExceeded', resets: it.failure?.resetsAt }); } // Codex keeps a copy of its own: Glide has one, so that one goes
       if (it.type === 'agentMessage' && !done) return this.on({ t: 'block', kind: 'text' }); if (it.type === 'reasoning' && !done) return this.on({ t: 'block', kind: 'thinking' });
       if (it.type === 'webSearch') { const a = it.action || {}, q = a.query || a.queries?.[0] || it.query || ''; return this.on({ t: 'search', id: it.id, done, open: a.type === 'openPage' || a.type === 'findInPage' ? a.url : null, text: q, urls: JSON.stringify(it).match(/https?:\/\/[^\s"'\\)<>]+/g) || [] }); }
       return;

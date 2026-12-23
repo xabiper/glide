@@ -142,18 +142,20 @@ async function write(o) { // { id, lines, info, title, url, src, focus, session,
 }
 
 /* ---------- saving as a PDF ---------- */
-async function pdf({ title, html }) {
+async function pdf({ title, html }) { // for the notes: straight into Downloads
   const name = (clean(title, 80).replace(/[\\/:*?"<>|.]+/g, ' ').trim() || 'Notes') + ' notes', dir = process.env.GLIDE_DOWNLOADS || app.getPath('downloads'); let to = path.join(dir, name + '.pdf'); for (let i = 2; fs.existsSync(to); i++) to = path.join(dir, `${name} ${i}.pdf`);
-  const css = `body{font:11.5pt/1.55 -apple-system,'Segoe UI',system-ui,sans-serif;color:#1c2733;margin:0}h1{font-size:21pt;line-height:1.2;margin:0 0 8pt}h4{font-size:13pt;margin:16pt 0 5pt;break-after:avoid}p{margin:0 0 7pt}ul,ol{margin:0;padding-left:16pt}li{margin:3.5pt 0;break-inside:avoid}li.star{list-style:'★  '}li.star::marker{color:#c98a00}mark{background:#ffec99;padding:0 2pt;border-radius:2pt}.at{color:#7b8894;font-size:9pt}table{border-collapse:collapse;margin:6pt 0;width:100%}td,th{text-align:left;border-bottom:1px solid #d5dce2;padding:4pt 10pt 4pt 0;vertical-align:top}`;
+  fs.writeFileSync(to, await paper(html)); return to;
+}
+async function paper(html) { // any text as a PDF
+  const css = `body{font:11.5pt/1.55 -apple-system,'Segoe UI',system-ui,sans-serif;color:#1c2733;margin:0}h1{font-size:21pt;line-height:1.2;margin:0 0 8pt}h4{font-size:13pt;margin:16pt 0 5pt;break-after:avoid}p{margin:0 0 7pt}ul,ol{margin:0;padding-left:16pt}li{margin:3.5pt 0;break-inside:avoid}li.star{list-style:'★  '}li.star::marker{color:#c98a00}li.box{list-style:'☐  '}li.done{list-style:'☑  '}li.box::marker,li.done::marker{font-size:12.5pt}mark{background:#ffec99;padding:0 2pt;border-radius:2pt}.at{color:#7b8894;font-size:9pt}table{border-collapse:collapse;margin:6pt 0;width:100%}td,th{text-align:left;border-bottom:1px solid #d5dce2;padding:4pt 10pt 4pt 0;vertical-align:top}`;
   const win = new BrowserWindow({ show: false, webPreferences: { session: session.fromPartition('glide-paper'), sandbox: true, javascript: false } });
   try {
-    const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style>${String(html).slice(0, 2e6)}`, tmp = path.join(app.getPath('temp'), `glide-notes-${process.pid}.html`);
-    fs.writeFileSync(tmp, doc, { mode: 0o600 }); try { await win.loadFile(tmp); const print = () => win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: .75, bottom: .75, left: .8, right: .8 } }); let pdf; for (let i = 0; !pdf; i++) try { pdf = await print(); } catch (e) { if (i > 2) throw e; await new Promise(r => setTimeout(r, 400 * (i + 1))); } /* a busy Windows computer sometimes refuses the first time */ fs.writeFileSync(to, pdf); } finally { fs.rmSync(tmp, { force: true }); }
+    const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style>${String(html).slice(0, 2e6)}`, tmp = path.join(app.getPath('temp'), `glide-paper-${process.pid}-${Date.now()}.html`);
+    fs.writeFileSync(tmp, doc, { mode: 0o600 }); try { await win.loadFile(tmp); const print = () => win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: .75, bottom: .75, left: .8, right: .8 } }); let pdf; for (let i = 0; !pdf; i++) try { pdf = await print(); } catch (e) { if (i > 2) throw e; await new Promise(r => setTimeout(r, 400 * (i + 1))); } /* a busy Windows computer sometimes refuses the first time */ return pdf; } finally { fs.rmSync(tmp, { force: true }); }
   } finally { win.destroy(); }
-  return to;
 }
 
 module.exports = {
-  CAPTIONS, start(fn) { tell = m => fn({ type: 'notes', ...m }); }, begin, drop, seek, peek, write, pdf, finish: () => job?.finish?.(), cancel() { const w = writing; writing = null; w?.stop(); },
+  CAPTIONS, start(fn) { tell = m => fn({ type: 'notes', ...m }); }, begin, drop, seek, peek, write, pdf, paper, finish: () => job?.finish?.(), cancel() { const w = writing; writing = null; w?.stop(); },
   show: f => { if (!process.env.GLIDE_TEST) shell.showItemInFolder(f); },
 };

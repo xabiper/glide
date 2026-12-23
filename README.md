@@ -48,6 +48,8 @@ Glide asks before it clicks anything that looks like it sends, buys, deletes or 
 
 It can write in documents too: Word, OneNote, Google Docs, Notion and other editors. It types like a person, keeps what is there, and makes headings, lists and bold text. It also fills in forms and spreadsheets, uses keyboard shortcuts, and checks whether what it did worked. For schoolwork it helps and gives feedback, but it doesn't write the assignment.
 
+Ask for a picture and it draws one, or changes one you give it. Codex does the drawing, even when Claude is answering, so this part needs Codex. It can also find free photos on [Openverse](https://openverse.org) and [Wikimedia Commons](https://commons.wikimedia.org), with who made them written underneath, and show pictures from the page you're on. It makes files too: PDFs, text, tables, calendar events, web pages and code. Save, copy or drag them out of the chat, or tell it to add one to a page. It asks before a site gets a file.
+
 ## Notes
 
 Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson or podcast. A small window opens on top of the page. It uses the video's captions when there are some; otherwise it listens to the page and turns speech into text on your own computer with [Whisper](https://huggingface.co/onnx-community/whisper-base) (a one-time download of about 100 MB). Only the words are sent to Claude, which writes the notes. You choose the part, how deep the notes go, and how much: short, normal, lots or an exact number, like `/notes 2:00-8:30, 10 notes, focus on dates`. Record calls only if everyone on them is fine with it.

@@ -4,7 +4,7 @@ Glide has no accounts, no ads and no tracking. The people who make Glide don't r
 
 ## What stays on your computer
 
-Your tabs, spaces, bookmarks, history, settings, notes, assistant chats and cookies are kept on your computer. Glide also keeps the address, name and picture of the Google accounts you sign in to, so it can list them.
+Your tabs, spaces, bookmarks, history, settings, notes, assistant chats and cookies are kept on your computer. Pictures and files the assistant makes are kept with its chats, and go when you delete the chat. Glide also keeps the address, name and picture of the Google accounts you sign in to, so it can list them.
 
 Passwords are only saved if you say yes when Glide asks, or add them yourself. They are encrypted, together with their usernames and websites, in a file on your computer. They are never sent anywhere except to the website you fill them in on, and the assistant can't read them. While you sign in, what you typed is kept in memory for up to 90 seconds so Glide can ask to save it, and up to 10 minutes while that question is open. The websites you choose "Never here" for are kept as scrambled codes.
 
@@ -27,6 +27,8 @@ Incognito windows don't save history, and their cookies are removed when you clo
 | Glide starts, then every 30 minutes | A request for the newest version number, and the download if there is one | GitHub | |
 | Glide starts, if its lists are over 3 days old | A request for the ad-block lists | GitHub | |
 | You use the assistant or Notes | What you write, files you add, and what it needs for the job, such as the text or a picture of a page, your tab names and addresses, or a video's words | Anthropic, through the Claude Code app and account on your computer, or OpenAI, through the Codex app and account on your computer. If you have both, Glide picks one for each request, may pass it to the other, and passes along what was said before in that chat | Don't use them. They do nothing until you ask. You can switch Claude or Codex off in the assistant's + menu |
+| The assistant draws or changes a picture | The description, and the picture if you gave it one | OpenAI, through the Codex app and account on your computer | Don't ask for one, or switch Codex off in the + menu |
+| The assistant looks for photos | The search words, without cookies or your account | Openverse and Wikimedia Commons, and the websites that host the photos it shows | Don't ask for one |
 | Notes has to listen for the first time | A request to download the speech model (about 100 MB) | Hugging Face | Only happens if you start it |
 
 As with any request on the internet, these services can see your IP address. When Notes listens to a page, the sound is turned into text on your computer and is not sent anywhere. Only the words are.
