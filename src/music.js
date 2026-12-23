@@ -1,9 +1,9 @@
 'use strict';
 // Glide Music. The names, covers and charts come from Apple's public catalogue. Full songs play on YouTube's own page behind the tiny player, ads and all, or in its official little player, which stays on screen, and songs
 // from Audius, where artists share them for free, play straight from there. Nothing is downloaded or kept, and no player is taken apart. With No ads on, YouTube is not used at all. Your own files are in music-files.js.
-const { app, session, BrowserWindow } = require('electron');
+const { app, session, BrowserWindow, webContents } = require('electron');
 const fs = require('fs'), path = require('path'), files = require('./music-files'), account = require('./music-account');
-const HOSTS = { apple: 'https://itunes.apple.com', charts: 'https://rss.marketingtools.apple.com', audius: 'https://api.audius.co', results: 'https://www.youtube.com/results', player: 'https://www.youtube.com/iframe_api', frames: 'https://www.youtube-nocookie.com', signed: 'https://www.youtube.com', watch: 'https://www.youtube.com/watch?v=' }; // tests put a pretend service here
+const HOSTS = { apple: 'https://itunes.apple.com', charts: 'https://rss.marketingtools.apple.com', audius: 'https://api.audius.co', results: 'https://music.youtube.com/search', player: 'https://www.youtube.com/iframe_api', frames: 'https://www.youtube-nocookie.com', signed: 'https://www.youtube.com', watch: 'https://music.youtube.com/watch?v=' }; // tests put a pretend service here
 const PAGE = 'http://glide.localhost/player', MINE = 'http://glide.localhost/mine/', PART = 'persist:glide-music', PRIVATE_PART = 'glide-music-private';
 const file = n => path.join(app.getPath('userData'), n), wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -51,7 +51,8 @@ async function openArtist(id) {
 }
 
 /* ---------- which video is this song? ---------- */
-// Looks the song up on YouTube's own results page, the way a person would, one song at a time, and remembers the answer. It reads the names and lengths and nothing else.
+// Looks the song up on YouTube Music's own search page, the way a person would, one song at a time, and remembers the answer. It reads the names, lengths and kinds and nothing else.
+// YouTube Music says of each one what it is: ATV is the plain song with its cover, OMV the official music video, UGC somebody's upload. A song is the plain one, unless they ask for the video.
 const plain = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\$/g, 's').replace(/&/g, ' and ').replace(/['’`.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const core = t => plain(String(t).replace(/\s*[([][^)\]]*(feat|ft|with|from|remaster|version|edit|bonus|deluxe|explicit)[^)\]]*[)\]]/gi, '').replace(/\s+-\s+.*(remaster|version|edit).*$/i, ''));
 const ODD = ['live', 'cover', 'karaoke', 'remix', 'slowed', 'sped', 'nightcore', 'reverb', 'instrumental', 'reaction', 'tutorial', '8d', 'hour', 'hours', 'loop', 'mashup', 'parody', 'acoustic', 'teaser', 'trailer', 'lesson', 'piano', 'guitar', 'drum', 'bass boosted', 'behind the scenes', 'dance practice', 'loud', 'clean', 'mix'];
@@ -61,22 +62,31 @@ function rate(s, v) { // how sure are we that this video is that song
   if (s.d && v.d) { const x = Math.abs(v.d - s.d); n += x <= 3 ? 4 : x <= 10 ? 2.5 : x <= 45 ? 0 : x <= 90 ? -2 : -6; } for (const w of ODD) if (` ${t} `.includes(` ${w} `) && !own.includes(` ${w} `)) n -= w === 'clean' ? 1 : 4;
   const c = plain(v.by).replace(/ (topic|official|vevo)$| ?vevo$/, ''); if (A && c.replace(/ /g, '') === A.replace(/ /g, '')) n += 6; // the artist's own channel before somebody else's copy
   // the plain sound with just the cover before a music video, but the artist's own video before a stranger's copy
-  const theirs = A && c.replace(/ /g, '') === A.replace(/ /g, ''); if (/\btopic$/.test(plain(v.by)) || /\baudio\b/.test(t)) n += theirs ? 5 : 1; else if (/\b(lyrics?|lyric video|visuali[sz]er)\b/.test(t)) n += theirs ? 1.5 : 0; else if (/\b(music video|official video|official (hd|4k) video|mv|m v)\b/.test(t)) n -= 1; return n;
+  const theirs = A && c.replace(/ /g, '') === A.replace(/ /g, ''); if (v.k === 'ATV') return n + (theirs ? 6 : 2); if (/\btopic$/.test(plain(v.by)) || /\baudio\b/.test(t)) n += theirs ? 5 : 1; else if (/\b(lyrics?|lyric video|visuali[sz]er)\b/.test(t)) n += theirs ? 1.5 : 0; else if (/\b(music video|official video|official (hd|4k) video|mv|m v)\b/.test(t)) n -= 1; return n;
 }
 let looker = null, rest = 0, line = Promise.resolve(), known = null; const hushed = new Map(); // what incognito looked up: only for as long as Glide is open, never written down
-const memory = () => known ||= new Map(Object.entries(read(file('music-videos.json')) || {}).filter(([, v]) => Array.isArray(v)));
-const LOOK = `[...document.querySelectorAll('ytd-video-renderer')].slice(0,14).map(e=>{const a=e.querySelector('#video-title'),l=a?.getAttribute('aria-label')||'';return{u:a?.href||e.querySelector('a[href*="/watch?v="]')?.href||'',t:(a?.textContent||'').trim().slice(0,200),by:(e.querySelector('ytd-channel-name')?.innerText||'').trim().split('\\n')[0].slice(0,80),l:l.slice(-60)}})`;
-const secs = l => { let n = 0; for (const [, v, k] of l.matchAll(/(\d+) (hour|minute|second)/g)) n += v * { hour: 3600, minute: 60, second: 1 }[k]; return n; };
+const memory = () => known ||= new Map(Object.entries(read(file('music-videos.json')) || {}).filter(([k, v]) => Array.isArray(v) && /\|[sv]$/.test(k))); // older answers could be music videos
+const LOOK = `(()=>{const x=e=>(e?.innerText||e?.textContent||'').trim();for(const s of document.querySelectorAll('ytmusic-shelf-renderer')){const l=[...s.querySelectorAll('ytmusic-responsive-list-item-renderer')];if(l.length)return{of:x(s.querySelector('h2')).slice(0,20),l:l.slice(0,14).map(e=>({u:e.querySelector('a[href*="watch?v="]')?.href||'',t:x(e.querySelector('.title')).slice(0,200),x:x(e.querySelector('.secondary-flex-columns')).replace(/\\s+/g,' ').slice(0,200),k:(/MUSIC_VIDEO_TYPE_(\\w+)/.exec(JSON.stringify(e.data||{}))||[])[1]||''}))}}return null})()`;
+const CHIP = n => `(()=>{const c=[...document.querySelectorAll('ytmusic-chip-cloud-chip-renderer')].find(e=>(e.innerText||e.textContent).trim()==='${n}');if(!c)return false;(c.querySelector('a,button')||c).click();return true})()`;
+const secs = l => { const m = l.match(/(?:\d+:)?\d?\d:\d\d(?= |$)/g); return m ? m.at(-1).split(':').reduce((n, x) => n * 60 + +x, 0) : 0; };
+const rowOf = r => { const p = r.x.split('•').map(x => x.trim()); if (/^(song|video)$/i.test(p[0])) p.shift(); return { id: (/[?&]v=([\w-]{11})(?:&|$)/.exec(r.u) || [])[1], t: r.t, by: p[0] || '', d: secs(r.x), k: r.k }; };
+function film(s, v) { // how sure are we that this is the song's music video
+  if (v.k === 'ATV') return -9; const n = rate({ ...s, d: 0 }, v), t = plain(v.t), x = s.d && v.d ? Math.abs(v.d - s.d) : 0; if (n < 5) return n; // a video is often longer than the song: it has a beginning and an end of its own
+  return n + (v.k === 'OMV' ? 4 : 0) + (/\b(audio|lyrics?|visuali[sz]er)\b/.test(t) ? -7 : /\b(official|music) video\b/.test(t) ? 3 : 0) + (x <= 20 ? 2 : x <= 200 ? 0 : -4);
+}
 const shut = () => { clearTimeout(rest); const v = looker; looker = null; if (v && !v.isDestroyed()) v.destroy(); };
 async function ask(s) {
   if (!looker) {
     const ses = session.fromPartition('glide-music-look'); if (!ses.glideReady) { ses.glideReady = true; ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: /^(image|media|font)$/.test(d.resourceType) })); ses.setPermissionRequestHandler((_w, _p, cb) => cb(false)); ses.on('will-download', e => e.preventDefault()); } // only the words are needed
     looker = new BrowserWindow({ show: false, width: 1100, height: 900, focusable: false, skipTaskbar: true, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } }); looker.webContents.setAudioMuted(true); looker.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); // a window that is never shown: YouTube only fills in its list in a page that has a size
   }
-  clearTimeout(rest); const wc = looker.webContents, q = `${s.by} ${s.t}`.slice(0, 160); let bad = ''; wc.loadURL(`${HOSTS.results}?search_query=${encodeURIComponent(q)}&hl=en&sp=EgIQAQ%253D%253D`).catch(e => { if (/ERR_(INTERNET|NAME|NETWORK|CONNECTION|ADDRESS|TIMED)/.test(e.message)) bad = 'offline'; }); // sp: videos only
-  let l = [], was = -1; for (let i = 0; i < 90 && !bad && !wc.isDestroyed(); i++) { await wait(i < 5 ? 80 : 130); const u = wc.getURL(); if (/consent\.(youtube|google)/.test(u)) bad = 'consent'; if (/google\.com\/sorry/.test(u)) bad = 'robot'; if (bad) break; if (!u.includes(encodeURIComponent(q).slice(0, 12)) && !u.includes('search_query=')) continue; l = await Promise.race([wc.executeJavaScript(LOOK).catch(() => []), wait(1500).then(() => [])]) || []; if (l.length > 4 && l.length === was) break; was = l.length; }
-  rest = setTimeout(shut, 45e3); if (!l.length) return { error: bad || 'none' };
-  return { list: l.map(x => ({ id: (/[?&]v=([\w-]{11})(?:&|$)/.exec(x.u) || [])[1], t: x.t, by: x.by, d: secs(x.l) })).filter(x => x.id).map(x => ({ ...x, n: rate(s, x) })).filter(x => x.n >= 5).sort((a, b) => b.n - a.n).slice(0, 5) };
+  clearTimeout(rest); const wc = looker.webContents, q = `${s.by} ${s.t}`.slice(0, 160), end = Date.now() + 13000; let bad = ''; wc.loadURL(`${HOSTS.results}?q=${encodeURIComponent(q)}&hl=en`).catch(e => { if (/ERR_(INTERNET|NAME|NETWORK|CONNECTION|ADDRESS|TIMED)/.test(e.message)) bad = 'offline'; });
+  const run = c => Promise.race([wc.executeJavaScript(c).catch(() => null), wait(1500).then(() => null)]), up = () => { const u = wc.isDestroyed() ? '' : wc.getURL(); if (/consent\.(youtube|google)/.test(u)) bad = 'consent'; if (/google\.com\/sorry/.test(u)) bad = 'robot'; return !bad && !wc.isDestroyed() && Date.now() < end; };
+  const list = async name => { let hit = false, was = ''; while (up()) { await wait(110); if (!wc.getURL().startsWith(HOSTS.results)) continue; if (!hit) { hit = await run(CHIP(name)); continue; } const r = await run(LOOK); if (r?.of !== name) continue; const k = r.l.map(x => x.u).join(); if (k === was) return r.l.map(rowOf).filter(x => x.id); was = k; } return []; };
+  const best = (l, f) => l.map(x => ({ ...x, n: f(s, x) })).filter(x => x.n >= 5).sort((a, b) => b.n - a.n).slice(0, 5); let l = [], any = false;
+  if (s.clip) { const v = await list('Videos'); any = v.length > 0; l = best(v, film); }
+  else { const a = await list('Songs'); any = a.length > 0; l = best(a, rate); if (!l.length && up()) { const v = await list('Videos'); any ||= v.length > 0; l = best(v, rate); l = [...l.filter(x => x.k !== 'OMV'), ...l.filter(x => x.k === 'OMV')]; } } // the music video only when there is nothing else at all
+  rest = setTimeout(shut, 45e3); return any ? { list: l } : { error: bad || 'none' };
 }
 // Without YouTube: only when the artist's own Audius page has the song.
 async function gratis(s) {
@@ -85,7 +95,7 @@ async function gratis(s) {
 }
 const stream = id => `${HOSTS.audius}/v1/tracks/${encodeURIComponent(String(id).slice(1))}/stream?app_name=Glide`;
 async function find(s, quiet) { // -> { videos: [ids] } or { audio: url }
-  if (s.own) return quiet || !files.has(s.id) ? { error: 'gone' } : { audio: MINE + s.id }; if (s.noads && !s.free) return gratis(s); if (s.free) return { audio: stream(s.id) }; const key = plain(s.by) + '|' + plain(s.t) + '|' + Math.round((s.d || 0) / 5) + '|a', m = quiet ? hushed : memory(); if (m.has(key)) return { videos: m.get(key), watch: HOSTS.watch };
+  if (s.own) return quiet || !files.has(s.id) ? { error: 'gone' } : { audio: MINE + s.id }; if (s.noads && !s.free) return gratis(s); if (s.free) return { audio: stream(s.id) }; const key = plain(s.by) + '|' + plain(s.t) + '|' + Math.round((s.d || 0) / 5) + (s.clip ? '|v' : '|s'), m = quiet ? hushed : memory(); if (m.has(key)) return { videos: m.get(key), watch: HOSTS.watch };
   const mine = line.then(() => m.has(key) ? { list: m.get(key).map(id => ({ id })) } : ask(s)); line = mine.catch(() => {}); const r = await mine; if (r.error) return r; const v = r.list.map(x => x.id); if (!v.length) return { error: 'none' };
   m.set(key, v); if (m.size > 2000) m.delete(m.keys().next().value); if (!quiet) try { fs.writeFileSync(file('music-videos.json.tmp'), JSON.stringify(Object.fromEntries(m))); fs.renameSync(file('music-videos.json.tmp'), file('music-videos.json')); } catch { /* it will be looked up again */ } return { videos: v, watch: HOSTS.watch };
 }
@@ -116,13 +126,23 @@ function sessionFor(isPrivate) {
 const partition = isPrivate => isPrivate ? PRIVATE_PART : PART;
 // The window asks for the player's page. It gets no Node, a bridge that can only report, and can't be sent anywhere else.
 function attach(prefs, params, isPrivate) { sessionFor(isPrivate); for (const k of Object.keys(prefs)) if (/^node/i.test(k)) delete prefs[k]; Object.assign(prefs, { preload: path.join(__dirname, 'music-preload.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }); return params.src === PAGE; }
-// A song can also play on YouTube's own page, like in any browser. That page is in Music's session, not in the one the other tabs use. Glide only looks at how far the song is; ads play as they come.
+// Songs play on YouTube Music's own page, like in any browser. That page is in Music's session, not in the one the other tabs use. Glide looks at how far the song is, and stops it at its end, before
+// YouTube Music goes on with a song of its own choosing. Ads play as they come. When YouTube offers its Skip button, Glide shows one too, and passes on the person's own press. It never presses by itself:
+// YouTube only wants people to press it.
 const isWatch = u => typeof u === 'string' && u.startsWith(HOSTS.watch), WORLD = 7331;
-const HOW = `(()=>{const v=document.querySelector('#movie_player video'),p=document.querySelector('#movie_player'),x=new URL(location.href).searchParams.get('v');return{v:x||'',ad:!!p&&p.classList.contains('ad-showing'),c:v?v.currentTime:0,d:v&&isFinite(v.duration)?v.duration:0,p:!v||v.paused,m:!!v&&v.muted,e:!!v&&v.ended,no:!!document.querySelector('ytd-watch-flexy[player-unavailable]'),ask:/(^|\\.)consent\\./.test(location.hostname)}})()`;
-function follow(wc, say) { let busy = false; const t = setInterval(async () => { if (wc.isDestroyed()) return clearInterval(t); if (busy) return; busy = true; const r = await Promise.race([wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: HOW }]).catch(() => null), wait(1500).then(() => null)]); busy = false; if (r) say({ type: 'song', id: wc.id, ...r }); }, 400); }
+const HOW = `(()=>{const p=document.querySelector('#movie_player'),v=p&&p.querySelector('video'),x=new URL(location.href).searchParams.get('v'),ad=()=>p.classList.contains('ad-showing');if(v&&!v.glide){v.glide=1;v.addEventListener('timeupdate',()=>{if(!ad()&&v.duration>3&&v.duration-v.currentTime<.32&&!v.paused){v.glide=2;v.pause()}});v.addEventListener('seeking',()=>{v.glide=1});v.addEventListener('emptied',()=>{v.glide=1})}let s=null;if(p&&ad()){const b=[...p.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button')].find(e=>e.offsetWidth&&getComputedStyle(e).visibility!=='hidden');if(b){const r=b.getBoundingClientRect();s=[r.left+r.width/2,r.top+r.height/2]}}return{v:x||'',ad:!!p&&ad(),s,c:v?v.currentTime:0,d:v&&isFinite(v.duration)?v.duration:0,p:!v||v.paused,m:!!v&&v.muted,e:!!v&&(v.ended||v.glide===2&&v.paused),no:!!document.querySelector('ytd-watch-flexy[player-unavailable]')||(p?.querySelector('.ytp-error')?.offsetHeight||0)>40,ask:/(^|\\.)consent\\./.test(location.hostname)}})()`;
+const spots = new Map(); // where YouTube's Skip button is right now
+function follow(wc, say) {
+  const id = wc.id, look = async () => { if (wc.isDestroyed()) return void spots.delete(id); const r = await Promise.race([wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: HOW }]).catch(() => null), wait(1500).then(() => null)]); if (wc.isDestroyed()) return void spots.delete(id);
+    if (r) { const { s, ...m } = r; s ? spots.set(id, { x: s[0], y: s[1], at: Date.now() }) : spots.delete(id); say({ type: 'song', id, ...m, skip: !!s }); } setTimeout(look, r?.ad ? 150 : 400); }; setTimeout(look, 400);
+}
+function skip(id) { // they pressed Skip in Glide: the same press on YouTube's button
+  const at = spots.get(id), wc = at && webContents.fromId(id); if (!wc || wc.isDestroyed() || Date.now() - at.at > 2500 || !isPlayer(wc)) return false; const z = wc.getZoomFactor(), x = Math.round(at.x * z), y = Math.round(at.y * z);
+  wc.sendInputEvent({ type: 'mouseMove', x, y }); for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 }); return true;
+}
 const isPlayer = wc => [PART, PRIVATE_PART].some(p => wc.session === session.fromPartition(p));
 function wire(wc, open) { wc.on('will-navigate', e => { if (e.url !== PAGE) { e.preventDefault(); } }); wc.setWindowOpenHandler(({ url }) => { if (/^https:\/\/(www\.)?youtube\.com\//.test(url)) open(url); return { action: 'deny' }; }); }
 
-const OPS = { load: (_a, p) => p ? null : load(), save: (v, p) => p ? false : save(v), search, home, album: openAlbum, artist: openArtist, find: (s, p) => find(s, p), account: async (a, p, win, link) => { if (p) return { on: false, premium: null }; sessionFor(false); return a === 'in' ? account.signIn(win, link) : a === 'out' ? account.signOut() : { on: await account.linked(), premium: null }; }, choose: (_a, p, win) => p ? { songs: [] } : files.choose(win), add: (l, p) => p || !Array.isArray(l) ? { songs: [] } : files.add(l), forget: (id, p) => p ? false : files.forget(id) };
+const OPS = { load: (_a, p) => p ? null : load(), save: (v, p) => p ? false : save(v), search, home, album: openAlbum, artist: openArtist, find: (s, p) => find(s, p), skip: id => skip(id), account: async (a, p, win, link) => { if (p) return { on: false, premium: null }; sessionFor(false); return a === 'in' ? account.signIn(win, link) : a === 'out' ? account.signOut() : { on: await account.linked(), premium: null }; }, choose: (_a, p, win) => p ? { songs: [] } : files.choose(win), add: (l, p) => p || !Array.isArray(l) ? { songs: [] } : files.add(l), forget: (id, p) => p ? false : files.forget(id) };
 async function call(op, a, isPrivate, win, link) { if (!Object.hasOwn(OPS, op)) return { error: 'unknown' }; try { return await OPS[op](a, isPrivate, win, link); } catch (e) { return { error: /^(busy|unknown|offline)$/.test(e.message) ? e.message : 'offline' }; } }
 module.exports = { account, HOSTS, PAGE, partition, sessionFor, attach, isWatch, follow, isPlayer, wire, call, rate, shut, cache };
