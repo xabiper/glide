@@ -36,7 +36,7 @@ jobs:
           node test/all.mjs ov priv pill || ok=1
           node test/all.mjs themes || ok=1
           node test/all.mjs glass glass2 glass3 skins || ok=1
-          node test/all.mjs duo duo2 incog || ok=1
+          node test/all.mjs duo duo2 effort incog || ok=1
           node test/all.mjs ai ai2 || ok=1
           node test/all.mjs vault || ok=1
           node test/all.mjs drag drag2 scroll nap accounts choose || ok=1
