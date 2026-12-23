@@ -25,4 +25,5 @@ Blossom, pink       Don Kawahigashi               "Blossom-ueno-park (Unsplash)"
 Both were published on Unsplash before June 2017, when its photos were CC0.
 
 Snow is not a photo: the village was modelled for Glide in Blender (art/snow has the scripts).
+XP12 is not a photo either: the car is xabiper's own 3D model, rendered in Blender (art/xp12 has the scripts). The car's design is not covered by Glide's licence.
 Its layout follows "Winter town (Unsplash)" by Daniela Castro, CC0, on Wikimedia Commons.

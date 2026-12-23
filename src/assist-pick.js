@@ -15,7 +15,7 @@ const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } 
 const count = s => (s.match(/\S+/g) || []).length;
 
 // have: { claude: { ok, week }, codex: { ok, week } }   week is the used share of the weekly plan, 0 to 1
-function pick({ text = '', files = [], url = '', terminal = false, last = null, effort = '', have }) {
+function pick({ text = '', files = [], url = '', terminal = false, last = null, effort = '', prefer = '', have }) {
   const t = String(text).trim(), n = count(t), host = hostOf(url), ok = w => !!have[w]?.ok, named = NAMED.find(([, re]) => re.test(t))?.[0] || null, pdf = files.some(f => f.type === 'document');
   let who = 'claude', level = 'normal', why = 'everyday things';
   const code = CODE.test(t) || files.some(f => /\.(?:js|mjs|ts|tsx|jsx|py|lua|luau|html|css|java|c|cpp|cs|h|rs|go|swift|sh|ps1|json|sql|rb|php)$/i.test(f.name || '')), data = SHEET.test(url) && !DO.test(t) || files.some(f => /\.(?:csv|tsv)$/i.test(f.name || '')) || DATA.test(t);
@@ -29,10 +29,11 @@ function pick({ text = '', files = [], url = '', terminal = false, last = null, 
   if (SET[effort]) level = SET[effort];
   if (HARDER.test(t)) { level = 'deep'; why = 'you asked for more thinking'; } else if (LIGHTER.test(t) && level === 'normal' && !SET[effort]) level = 'quick';
   if (pdf) who = 'claude'; // Codex can't open PDFs
-  if (named) { who = named; why = 'you asked for it'; }
+  const chosen = named || (have[prefer] ? prefer : ''); // said in this message, or set in the menu
+  if (named) { who = named; why = 'you asked for it'; } else if (chosen && pdf && chosen === 'codex') why = 'Codex can’t open PDFs'; else if (chosen) { who = chosen; if (why !== 'you asked for more thinking') why = 'you chose it'; }
   const other = who === 'claude' ? 'codex' : 'claude';
   if (!ok(who) && ok(other)) { who = other; why = 'the other one isn’t available'; }
-  else if (!named && !pdf && ok(other) && (have[who].week ?? 0) >= .85 && (have[other].week ?? 0) <= have[who].week - .15) { who = other; why = 'more of its plan is left'; }
+  else if (!chosen && !pdf && ok(other) && (have[who].week ?? 0) >= .85 && (have[other].week ?? 0) <= have[who].week - .15) { who = other; why = 'more of its plan is left'; }
   return { who, level, why };
 }
 module.exports = { pick, LEVELS, SET };
