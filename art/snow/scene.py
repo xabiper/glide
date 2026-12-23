@@ -146,7 +146,13 @@ def boat(u,y,yaw,L=11.2,B=3.0):
         flat(f,x0-.12,x1+.12,-1.22,1.22,z+hh,.24,cell=.2)
     flat(f,.5,1.6,-.7,.7,1.0,.2,cell=.15); flat(f,9.6,11.1,-1.2,1.2,.95,.22,cell=.2); [f.cyl('iron',x,-1.3,.95,1.75,.02,n=5) for x in np.arange(9.7,11.2,.45)]; f.box('iron',9.7,11.15,-1.32,-1.29,1.72,1.76)
     f.cyl('iron',4.9,0,2.7,4.6,.03,n=5)
-boat(.302,86,-5)
+B4=arg.get('boat','in')
+if B4=='only': # just the boat, on nothing: Glide sails it itself
+    Mesh.all.clear(); WINS.clear(); boat(.302,86,-5); E={k:o for k,o in finish()}
+    for o in E.values(): col.objects.link(o)
+    lake=bpy.data.meshes.new('lake'); lake.from_pydata([(-2500,-60,0),(2500,-60,0),(2500,1100,0),(-2500,1100,0)],[],[(0,1,2,3)]); lk=bpy.data.objects.new('lake',lake); col.objects.link(lk); lk.is_holdout=True; objs=E; LAMPS=[]; SOLO=True
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'look.py')).read()); sys.exit()
+if B4=='in': boat(.302,86,-5)
 say('shore')
 # ---------------- trees close by
 def place(name,fn,u,y,s=1,rot=0,z=None):

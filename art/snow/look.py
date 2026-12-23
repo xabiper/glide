@@ -78,7 +78,7 @@ cd=bpy.data.cameras.new('c'); cam=bpy.data.objects.new('c',cd); col.objects.link
 sc.render.engine='CYCLES'; cy=sc.cycles; pf=bpy.context.preferences.addons['cycles'].preferences; pf.compute_device_type='METAL'; pf.get_devices()
 for d in pf.devices: d.use=d.type=='METAL'
 cy.device='GPU'; cy.max_bounces=5; cy.diffuse_bounces=3; cy.glossy_bounces=2; cy.transparent_max_bounces=4; cy.caustics_reflective=cy.caustics_refractive=False; cy.use_adaptive_sampling=True; cy.adaptive_threshold=.02; cy.use_denoising=True; cy.denoiser='OPENIMAGEDENOISE'; cy.denoising_use_gpu=True; cy.sample_clamp_indirect=4
-sc.render.use_persistent_data=True; sc.view_settings.view_transform='Standard'; sc.render.film_transparent=False
+sc.render.use_persistent_data=True; sc.view_settings.view_transform='Standard'; sc.render.film_transparent=arg.get('boat')=='only'
 dm=bpy.data.materials.new('depth'); dm.use_nodes=True; nt=dm.node_tree; [nt.nodes.remove(n) for n in list(nt.nodes) if n.type!='OUTPUT_MATERIAL']; em=nn(nt,'Emission'); nt.links.new(em.outputs[0],nt.nodes[0].inputs[0]); c_=nn(nt,'CameraData'); dv=nn(nt,'Math',operation='DIVIDE'); dv.inputs[0].default_value=46; nt.links.new(c_.outputs['View Z Depth'],dv.inputs[1]); g=nn(nt,'NewGeometry'); x=nn(nt,'SeparateXYZ'); nt.links.new(g.outputs['Position'],x.inputs[0]); ab=nn(nt,'Math',operation='ABSOLUTE'); nt.links.new(x.outputs[2],ab.inputs[0]); lt=nn(nt,'Math',operation='LESS_THAN'); nt.links.new(ab.outputs[0],lt.inputs[0]); lt.inputs[1].default_value=.004; hg=nn(nt,'Math',operation='DIVIDE'); nt.links.new(x.outputs[2],hg.inputs[0]); hg.inputs[1].default_value=1500; cc=nn(nt,'CombineColor'); nt.links.new(dv.outputs[0],cc.inputs[0]); nt.links.new(lt.outputs[0],cc.inputs[1]); nt.links.new(hg.outputs[0],cc.inputs[2]); nt.links.new(cc.outputs[0],em.inputs[0])
 RW0=int(arg.get('w','960')); SPP=int(arg.get('spp','48')); OUT=arg['out']; os.makedirs(OUT,exist_ok=True)
 import json; json.dump({'lamps':[tuple(p) for p in LAMPS],'fir':(X(.4635,128),128.,gz(.4635,128),13.2),'wins':WINS},open(OUT+'/scene.json','w'))
@@ -94,6 +94,7 @@ def job(n):
     RW=RW0 if n in('base','map') else RW0//2 if mir else int(RW0*.7)//2*2; sc.render.resolution_x=RW; sc.render.resolution_percentage=100
     if mir: cam.location=(0,0,-C); e=(1-HOR)*H; sc.render.resolution_y=round(RW*e/W); cd.shift_y=e/2/W
     else: cam.location=(0,0,C); sc.render.resolution_y=round(RW*H/W); cd.shift_y=(HOR-.5)*H/W
+    if 'mbx' in arg and mir: arg['bx']=arg['mbx']
     if 'bx' in arg: q_=list(map(float,arg['bx'].split(','))); sc.render.use_border=sc.render.use_crop_to_border=True; sc.render.border_min_x,sc.render.border_max_x=q_[0],q_[2]; sc.render.border_min_y,sc.render.border_max_y=1-q_[3],1-q_[1]
-    im=sc.render.image_settings; im.file_format='OPEN_EXR'; im.color_depth='16'; im.color_mode='RGB'; sc.render.filepath=OUT+'/'+n+'.exr'; bpy.ops.render.render(write_still=True); say('rendered',n)
+    im=sc.render.image_settings; im.file_format='OPEN_EXR'; im.color_depth='16'; im.color_mode='RGBA' if arg.get('boat')=='only' else 'RGB'; sc.render.filepath=OUT+'/'+n+'.exr'; bpy.ops.render.render(write_still=True); say('rendered',n)
 for n in arg.get('jobs','base').split(','): job(n)
