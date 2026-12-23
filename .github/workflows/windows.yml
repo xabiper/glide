@@ -9,6 +9,8 @@ jobs:
   test:
     runs-on: windows-latest
     timeout-minutes: 50
+    # Four computers at once: three share the interface tests, one builds, installs and updates.
+    strategy: { fail-fast: false, matrix: { part: [pages, helper, media, installer] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,6 +21,7 @@ jobs:
       - run: node test/vault-unit.js
       - run: node build/make-listen.mjs
       - name: A talking file for the notes tests
+        if: matrix.part == 'media' || inputs.only
         shell: powershell
         run: |
           Add-Type -AssemblyName System.Speech
@@ -27,28 +30,34 @@ jobs:
           $s.Speak('Photosynthesis is how plants make food from light. It happens inside the chloroplasts, and it has two stages. First, the light reactions split water and release oxygen. Then the Calvin cycle uses that energy to make glucose. Remember that oxygen comes from water, not from carbon dioxide.')
           $s.Dispose()
       - name: Interface
+        if: matrix.part != 'installer' && (!inputs.only || matrix.part == 'pages')
         shell: bash
-        env: { RUN: "${{ github.workspace }}/run", LIMIT: "150", TALK: "${{ github.workspace }}/talk.wav", ONLY: "${{ inputs.only }}" }
+        env: { PART: "${{ matrix.part }}", RUN: "${{ github.workspace }}/run", LIMIT: "150", TALK: "${{ github.workspace }}/talk.wav", ONLY: "${{ inputs.only }}" }
         run: |
           if [ -n "$ONLY" ]; then node test/all.mjs $ONLY; exit; fi
           ok=0
-          node test/all.mjs core core2 foot away || ok=1
-          node test/all.mjs ov priv pill || ok=1
-          node test/all.mjs themes || ok=1
-          node test/all.mjs glass glass2 glass3 skins || ok=1
-          node test/all.mjs duo duo2 || ok=1
-          node test/all.mjs effort incog || ok=1
-          node test/all.mjs ai ai2 || ok=1
-          node test/all.mjs vault || ok=1
-          node test/all.mjs drag drag2 scroll nap accounts choose || ok=1
-          node test/all.mjs docs docs2 office || ok=1
-          node test/all.mjs sounds focus snip playing || ok=1
-          LIMIT=160 node test/all.mjs music || ok=1
-          node test/all.mjs notes notes2 || ok=1
-          LIMIT=300 node test/all.mjs hear || echo 'listening failed here (test computers often have no sound card)'
+          case "$PART" in
+          pages)
+            node test/all.mjs core core2 foot away || ok=1
+            node test/all.mjs ov priv pill || ok=1
+            node test/all.mjs themes || ok=1
+            node test/all.mjs glass glass2 glass3 skins || ok=1 ;;
+          helper)
+            node test/all.mjs duo duo2 || ok=1
+            node test/all.mjs effort incog || ok=1
+            node test/all.mjs ai ai2 || ok=1
+            node test/all.mjs drag drag2 scroll nap accounts choose || ok=1
+            node test/all.mjs docs docs2 office || ok=1 ;;
+          media)
+            node test/all.mjs vault || ok=1
+            node test/all.mjs sounds focus snip playing || ok=1
+            LIMIT=160 node test/all.mjs music || ok=1
+            node test/all.mjs notes notes2 || ok=1
+            LIMIT=300 node test/all.mjs hear || echo 'listening failed here (test computers often have no sound card)' ;;
+          esac
           exit $ok
       - name: Installer and self-update
-        if: always() && !inputs.only
+        if: matrix.part == 'installer' && !inputs.only
         shell: bash
         run: |
           node -e "const c=require('crypto'),fs=require('fs'),k=c.generateKeyPairSync('ed25519');fs.writeFileSync('throwaway.pem',k.privateKey.export({type:'pkcs8',format:'pem'}));fs.writeFileSync('src/update-key.pub.json',JSON.stringify({key:k.publicKey.export({type:'spki',format:'der'}).toString('base64')}))"
@@ -68,4 +77,4 @@ jobs:
           node test/update-e2e.mjs "$EXE" out/new/ship click
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: windows-shots, path: "run/*/*.txt\nrun/*/shots/*.jpg" }
+        with: { name: "windows-shots-${{ matrix.part }}", path: "run/*/*.txt\nrun/*/shots/*.jpg" }
