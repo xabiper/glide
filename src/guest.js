@@ -169,3 +169,47 @@ window.addEventListener('wheel', e => {
   ipcRenderer.on('glass', fresh); addEventListener('load', () => { if (S && document.body) { later(); setTimeout(() => { if (S) { wait.add(document.body); later(); } }, 1200); } });
   let here = location.href; setInterval(() => { if (location.href !== here) { here = location.href; fresh(); } }, 1000); // sites that change address without loading a page
 })();
+
+/* ---- passwords: noticing sign-in boxes ----
+   Tells Glide where a sign-in box is and what was typed when somebody signs in, and fills one in when told to. The list of accounts is drawn by Glide's own
+   window on top of the page, so a page can neither see it, click it nor dress it up. Only the page itself, never a frame inside it. */
+(() => {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const send = (what, o) => ipcRenderer.send('vault', what, o), KIND = /^(text|email|tel|url|search|)$/, NEW = /sign.?up|regist|create|join|new.?account|new.?pass|inscri|anmeld.*neu/i;
+  let field = null, typed = new WeakSet(), sent = '', waiting = 0, shown = false; const mine = new WeakSet();
+  const seen = e => { if (!e?.isConnected || e.disabled) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 24 && r.height > 8 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > .05; };
+  const deep = (root = document, out = []) => { for (const e of root.querySelectorAll('input')) out.push(e); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) deep(e.shadowRoot, out); return out; };
+  const isPass = e => e?.type === 'password' || mine.has(e), inputs = () => deep().filter(seen);
+  const scope = e => e.form || (() => { let p = e; for (let i = 0; i < 8 && p.parentElement; i++) { p = p.parentElement; if (p.querySelectorAll('input[type=password]').length && p.querySelectorAll('input').length > 1) return p; } return e.getRootNode(); })();
+  const namer = e => e && !isPass(e) && KIND.test(e.type) && !/search|otp|one-time|code|captcha/i.test([e.autocomplete, e.name, e.id, e.type, e.getAttribute('role')].join(' ')), says = e => /user|email|e-mail|login|account|phone|identifier|benutz|correo|usuario/i.test([e.autocomplete, e.name, e.id, e.type, e.placeholder, e.getAttribute('aria-label')].join(' '));
+  function group(e) { // the boxes that belong together
+    const box = scope(e), l = [...box.querySelectorAll('input')].filter(seen), pass = l.filter(isPass), i = pass.length ? l.indexOf(pass[0]) : l.length, before = l.slice(0, i).filter(namer), user = before.filter(says).pop() || before.pop() || null;
+    const fresh = pass.length > 1 || pass.some(p => /new-password/.test(p.autocomplete)) || pass.length && !pass.some(p => /current-password/.test(p.autocomplete)) && NEW.test([box.id, box.name, box.getAttribute?.('action'), location.pathname, ...[...box.querySelectorAll('button,input[type=submit]')].map(b => b.textContent || b.value)].join(' ').slice(0, 600)); return { user, pass, fresh: !!fresh, current: pass.find(p => /current-password/.test(p.autocomplete)) || (pass.length > 2 ? pass[0] : null) };
+  }
+  const place = e => { const r = e.getBoundingClientRect(), W = innerWidth, H = innerHeight; return [r.left / W, r.top / H, r.right / W, r.bottom / H]; };
+  function offer(e) {
+    if (!seen(e) || !(isPass(e) || namer(e))) return; const g = group(e), alone = !g.pass.length; if (alone && !(says(e) && /user|email/i.test(e.autocomplete + e.type + e.name + e.id))) return;
+    field = e; shown = true; send('field', { rect: place(e), fresh: g.fresh && isPass(e) && e !== g.current, alone, user: (g.user?.value || '').slice(0, 300), max: e.maxLength > 0 ? e.maxLength : 0 });
+  }
+  const hide = () => { if (shown) { shown = false; send('hide'); } };
+  addEventListener('focusin', e => { const x = e.composedPath()[0]; if (x?.tagName === 'INPUT' && document.hasFocus()) offer(x); }, true);
+  addEventListener('pointerdown', e => { const x = e.composedPath()[0]; if (!e.isTrusted) return; if (x?.tagName === 'INPUT') setTimeout(() => x === x.getRootNode().activeElement && offer(x), 40); else if (x !== field) hide(); }, true);
+  addEventListener('focusout', () => setTimeout(() => { if (document.hasFocus() && document.activeElement !== field) hide(); }, 60), true); addEventListener('scroll', hide, { passive: true, capture: true }); addEventListener('resize', hide);
+
+  // Signing in: what was typed goes to Glide, which only asks to save it once the box is gone (so not after a wrong password).
+  const gone = () => { clearInterval(waiting); let n = 0; waiting = setInterval(() => { if (!inputs().some(isPass)) { clearInterval(waiting); send('gone'); } else if (++n > 24) clearInterval(waiting); }, 400); };
+  function took(from) {
+    const all = inputs(), src = from && (isPass(from) || typed.has(from)) ? from : all.find(e => isPass(e) && typed.has(e)) || all.find(e => typed.has(e)); if (!src) return; const g = group(src), full = g.pass.filter(p => p.value && p !== g.current), p = full.find(x => typed.has(x)) || full[0] || g.pass.find(x => x.value), user = (g.user?.value || (!g.pass.length && namer(src) && says(src) ? src.value : '')).slice(0, 300);
+    if (!p) { if (user) send('user', { user }); return; } if (g.fresh && full.length > 1 && full[0].value !== full[1].value || !typed.has(p)) return; const k = user + '\n' + p.value; if (k !== sent) { sent = k; send('typed', { user, password: p.value.slice(0, 1000), fresh: g.fresh }); } gone();
+  }
+  addEventListener('input', e => { const x = e.composedPath()[0]; if (x?.tagName === 'INPUT' && e.isTrusted) { typed.add(x); if (isPass(x) && x.value) hide(); } }, true);
+  addEventListener('keydown', e => { const x = e.composedPath()[0]; if (!e.isTrusted) return; if (shown && x === field && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Escape' || e.key === 'Enter' && !x.value)) { send('key', { key: e.key }); if (e.key !== 'Enter') e.preventDefault(); else { e.preventDefault(); e.stopImmediatePropagation(); } return; } if (e.key === 'Enter' && x?.tagName === 'INPUT') took(x); }, true);
+  addEventListener('submit', e => took(e.target?.querySelector?.('input[type=password]')), true);
+  addEventListener('click', e => { if (e.isTrusted && e.composedPath().slice(0, 6).some(x => x.matches?.('button,input[type=submit],input[type=button],[role=button],a'))) took(); }, true);
+  const start = () => setTimeout(() => send('ready', { pass: inputs().some(isPass) }), 700); if (document.readyState === 'complete') start(); else addEventListener('load', start);
+
+  const put = (e, v) => { if (!e || !v) return; e.focus({ preventScroll: true }); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, e.maxLength > 0 ? v.slice(0, e.maxLength) : v); for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true, composed: true })); typed.add(e); if (typeof e.animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) e.animate([{ boxShadow: '0 0 0 3px oklch(.72 .14 230 / .55)' }, { boxShadow: '0 0 0 9px oklch(.72 .14 230 / 0)' }], { duration: 650, easing: 'ease-out' }); };
+  ipcRenderer.on('vault-fill', (_e, { user, password, fresh, from }) => {
+    if (from !== location.origin || !seen(field)) return; const g = group(field), at = field; if (fresh) { for (const p of g.pass) if (p !== g.current) { mine.add(p); put(p, password); } } else { if (g.user && user && g.user.value !== user) put(g.user, user); else if (!g.pass.length && namer(at)) put(at, user); const p = g.current || g.pass[0]; if (p) { mine.add(p); put(p, password); } } shown = false;
+  });
+})();

@@ -4,7 +4,9 @@ Glide has no accounts, no ads and no tracking. The people who make Glide don't r
 
 ## What stays on your computer
 
-Your tabs, spaces, bookmarks, history, settings, notes, assistant chats and cookies are kept on your computer. Glide also keeps the address, name and picture of the Google accounts you sign in to, so it can list them. It never saves passwords.
+Your tabs, spaces, bookmarks, history, settings, notes, assistant chats and cookies are kept on your computer. Glide also keeps the address, name and picture of the Google accounts you sign in to, so it can list them.
+
+Passwords are only saved if you say yes when Glide asks, or add them yourself. They are encrypted, together with their usernames and websites, in a file on your computer. They are never sent anywhere except to the website you fill them in on, and the assistant can't read them. While you sign in, what you typed is kept in memory for up to 90 seconds so Glide can ask to save it, and up to 10 minutes while that question is open. The websites you choose "Never here" for are kept as scrambled codes.
 
 Keyboard sounds never record what you type. Every key has its own sound, so the part that plays them hears which key it was, plays the sound and forgets it. In password boxes it only hears that a key was pressed. Nothing is saved, and nothing leaves your computer.
 

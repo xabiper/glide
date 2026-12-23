@@ -59,7 +59,19 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 
 ## Google accounts
 
-Glide lists the Google accounts you sign in to on the new tab page, so you can open Gmail, YouTube, Drive or Classroom as the right one. Only the address, name and picture are kept, on your computer. Passwords are never saved.
+Glide lists the Google accounts you sign in to on the new tab page, so you can open Gmail, YouTube, Drive or Classroom as the right one. Only the address, name and picture are kept, on your computer. Your Google password is only saved if you say yes when Glide asks.
+
+## Passwords
+
+Glide can remember your passwords (⇧⌘L on a Mac, Ctrl+Shift+L on Windows). When you sign in somewhere new it asks to save it, next time it offers to fill it in, and it makes a strong password when you sign up.
+
+- **You pick the lock:** a passcode, Touch ID on a Mac, or no lock at all.
+- **Everything is encrypted,** names and websites too (AES-256-GCM, with a random key that your passcode and your computer's own key store protect). It locks itself when you're away.
+- **Only on the right site:** nothing is offered on look-alike addresses, inside frames, or on pages without https.
+- **The assistant can't see or use them.** It can open the window for you, and that's all.
+- **Write down the recovery code** you get at the start. Without it or your passcode, nobody can open them, including us.
+
+It's new and nobody independent has checked it yet, so keep another copy of the passwords you can't afford to lose. Passwords stay on one computer; there is no sync, and no passkeys or 6-digit codes yet. The code is in [src/vault.js](src/vault.js).
 
 ## Privacy
 

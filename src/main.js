@@ -1,6 +1,6 @@
 'use strict';
 // Glide: main process. Owns windows, sessions, downloads, permissions, ad blocking and the menu.
-const { app, BrowserWindow, ipcMain, Menu, session, shell, clipboard, nativeTheme, systemPreferences, webContents, screen, nativeImage, Notification, ClipboardItem } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, shell, clipboard, nativeTheme, systemPreferences, webContents, screen, nativeImage, Notification, ClipboardItem, safeStorage, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -13,13 +13,14 @@ if (WIN) app.setAppUserModelId('local.glide.browser');
 if (process.env.GLIDE_TEST && !app.isPackaged) process.on('uncaughtException', e => { console.log('THREW', e.stack); process.exit(1); });
 if (process.env.GLIDE_TEST && !process.env.GLIDE_HEAR) app.commandLine.appendSwitch('mute-audio'); // tests stay silent
 if (process.env.GLIDE_TEST && WIN) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // test windows cover each other, and Windows would stop drawing the lower one
+if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-mock-keychain'); // tests never open somebody's real keychain
 if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-fake-device-for-media-stream'); // and never touch a real microphone or camera
 // Present as the Chromium version we really are, without app tokens that make sites serve broken pages.
 const signIn = u => /^https:\/\/accounts\.(google|youtube)\.com\//.test(u || '');
 const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still says Electron
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
-const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts');
+const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts'), { Vault, generate, siteOf: placeOf } = require('./vault');
 const { dress, siteOf } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
 const DATA = app.getPath('userData');
@@ -196,7 +197,7 @@ function wirePage(wc, shellId) {
   wc.on('input-event', (_e, input) => { if (/mouseDown|mouseUp|rawKeyDown|keyDown|gestureTap/i.test(input.type)) lastInput.set(id, Date.now()); });
   wc.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && (i.key?.length === 1 || i.key === 'Backspace')) typed.add(id); });
   wc.on('will-prevent-unload', e => e.preventDefault());
-  wc.on('destroyed', () => { dressers.delete(id); typed.delete(id); guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
+  wc.on('destroyed', () => { dressers.delete(id); typed.delete(id); entered.delete(id); names.delete(id); guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
   wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) { typed.delete(id); blockedCount.set(id, 0); flushBlocked(id); } });
   wc.on('will-navigate', (e) => { if (/^(file|javascript):/i.test(e.url)) e.preventDefault(); });
   wc.on('dom-ready', () => {
@@ -394,6 +395,43 @@ handle('sitePerms', (_s, origin) => Object.keys(perms).filter(k => k.startsWith(
 handle('forgetPerm', (_s, key) => { delete perms[key]; writeJSON('permissions.json', perms); });
 handle('devtools', (s, id) => { const wc = guestOf(s, id); if (wc) wc.isDevToolsOpened() ? wc.closeDevTools() : wc.openDevTools({ mode: 'detach' }); });
 handle('print', (s, id) => guestOf(s, id)?.print());
+/* ---------- passwords (see vault.js) ---------- */
+const TESTING = process.env.GLIDE_TEST && !app.isPackaged, vault = new Vault({ file: F('vault.json'), safe: safeStorage });
+Object.defineProperty(vault, 'touch', TESTING ? { value: null, writable: true } : { get: () => MAC && systemPreferences.canPromptTouchID() ? () => systemPreferences.promptTouchID('open your passwords') : null });
+const entered = new Map(), names = new Map(), questions = new Map(), strong = new Map(); let qSeq = 0, copied = null, bin = null, wipe = 0; // what was typed waits here, in memory only, until the answer to "Save it?"
+const vaultSays = m => { for (const s of shells.values()) if (!s.isPrivate && !s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'vault', ...m }); };
+const lockVault = () => { if (vault.lock()) { bin = null; strong.clear(); vaultSays({ what: 'state' }); } };
+const wakeVault = () => vault.key || vault.f?.how === 'none' && vault.unlock().then(r => r.ok); // nothing to ask for
+async function settle(id) { // the sign-in box is gone, so it probably worked
+  const p = entered.get(id); entered.delete(id); if (!p || Date.now() - p.at > 9e4 || vault.isNever(p.url)) return; let is = 'new', was = ''; await wakeVault();
+  if (vault.key) { const own = strong.get(p.password), x = own && vault.box.items.find(y => y.id === own); if (x) { strong.delete(p.password); if (p.user && !x.user) vault.save({ ...x, url: undefined, user: p.user }); return vaultSays({ what: 'state' }); } const c = vault.compare(p.url, p.user, p.password); if (c.is === 'same') return; is = c.is; p.entry = c.id; was = c.user || ''; }
+  for (const [k, q] of questions) if (Date.now() - q.at > 6e5) questions.delete(k); questions.set(++qSeq, p); tell(id, { type: 'vault', what: 'ask', ask: qSeq, host: p.site.host, user: p.user || was, len: p.password.length, is });
+}
+ipcMain.on('vault', async (e, what, o = {}) => { // from pages: believed only about what is on that page. Where it is, Glide looks up itself
+  const id = e.sender.id, s = shellFor(id); if (!s || s.isPrivate || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) return; const url = e.senderFrame.url, site = placeOf(url), str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  if (what === 'ready') { const p = entered.get(id); if (p && o.pass) entered.delete(id); else if (p) settle(id); return; } if (!site || !o || typeof o !== 'object') return;
+  if (what === 'hide') return tell(id, { type: 'vault', what }); if ((what === 'key' || what === 'field') && Date.now() - (e.sender.glideDriven || 0) < 1500) return; // the assistant clicked or pressed that: only a person may fill in a password
+  if (what === 'key') return ['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(o.key) && tell(id, { type: 'vault', what, key: o.key });
+  if (what === 'user') return void names.set(id, { base: site.base, user: str(o.user, 300) }); if (what === 'gone') return settle(id);
+  if (what === 'typed') { const n = names.get(id), password = str(o.password, 1000); if (password) entered.set(id, { url, site, user: str(o.user, 300) || (n?.base === site.base ? n.user : ''), password, at: Date.now() }); return; }
+  if (what === 'field' && Array.isArray(o.rect) && o.rect.length === 4 && o.rect.every(Number.isFinite)) { await vault.ready(); await wakeVault(); tell(id, { type: 'vault', what, rect: o.rect.map(v => Math.max(-1, Math.min(2, v))), fresh: !!o.fresh, alone: !!o.alone, user: str(o.user, 300), max: o.max | 0, host: site.host, list: vault.key ? vault.match(url) : [], state: vault.status() }); }
+});
+const vaultOps = {
+  status: async () => (await vault.ready()).status(), create: (_s, a) => vault.create(a), unlock: (_s, a) => vault.unlock(a), lock: () => lockVault(), list: () => vault.list(), reveal: (_s, a) => vault.reveal(a.id), generate: (_s, a) => generate(a), change: (_s, a) => vault.change(a), reset: (_s, a) => vault.reset(a), lockMin: (_s, a) => vault.setLockMin(a.min),
+  save: (_s, a) => vault.save(a), remove: (_s, a) => { bin = vault.remove(a.id); return true; }, undo: () => { if (bin) vault.putBack(bin); bin = null; },
+  match: (s, a) => { const wc = guestOf(s, a.wcId); return wc ? vault.match(wc.mainFrame.url) : []; },
+  fill: (s, a) => { const wc = guestOf(s, a.wcId); if (!wc) return; const url = wc.mainFrame.url, x = vault.give(a.id, url); wc.focus(); wc.mainFrame.send('vault-fill', { ...x, from: new URL(url).origin }); return true; },
+  strong: (s, a) => { const wc = guestOf(s, a.wcId); if (!wc) return; const url = wc.mainFrame.url, user = String(a.user || '').slice(0, 300), password = generate({ length: a.max >= 8 ? Math.min(20, a.max) : 20 }), old = user && vault.match(url).find(m => m.exact && m.user.toLowerCase() === user.toLowerCase()); vault.need(); strong.set(password, old ? vault.save({ ...vault.find(old.id), url: undefined, password }) : vault.save({ url: new URL(url).origin, user, password })); wc.focus(); wc.mainFrame.send('vault-fill', { user: '', password, fresh: true, from: new URL(url).origin }); return true; }, // saved before it is used, so it can't get lost
+  keep: (_s, a) => { const p = questions.get(a.ask); if (!p) throw new Error('That took too long. Sign in again and I’ll ask again.'); const c = vault.compare(p.url, a.user, p.password); if (c.is !== 'same') vault.save(c.is === 'update' ? { ...vault.find(c.id), url: undefined, user: a.user || c.user, password: p.password } : { url: p.site.origin, user: a.user, password: p.password }); questions.delete(a.ask); return c.is; },
+  drop: (_s, a) => { const p = questions.get(a.ask); questions.delete(a.ask); if (p && a.never) vault.never(p.url); },
+  copy: (_s, a) => { const x = vault.find(a.id), v = a.what === 'user' ? x.user : x.password; if (TESTING) { copied = v; return true; } clipboard.writeText(v); if (a.what === 'user') return true; copied = v; clearTimeout(wipe); wipe = setTimeout(unCopy, 30e3); return true; },
+};
+const unCopy = () => { clearTimeout(wipe); if (copied && !TESTING && clipboard.readText() === copied) clipboard.clear(); copied = null; };
+const CHANGES = new Set(['create', 'unlock', 'save', 'remove', 'undo', 'strong', 'keep', 'reset', 'change']);
+handle('vault', async (s, op, a) => { if (s.isPrivate) return { error: 'Not in private windows.' }; if (!Object.hasOwn(vaultOps, op)) return { error: 'Unknown.' }; try { const r = await vaultOps[op](s, a || {}); if (CHANGES.has(op) && !r?.error) vaultSays({ what: 'state' }); return r; } catch (e) { return { error: e.message === 'locked' ? 'Your passwords are locked.' : e.message, locked: e.message === 'locked' }; } });
+app.whenReady().then(() => { for (const e of ['lock-screen', 'suspend']) powerMonitor.on(e, () => vault.f?.how !== 'none' && lockVault()); setInterval(() => { const now = Date.now(); for (const [k, p] of entered) if (now - p.at > 9e4) entered.delete(k); for (const [k, q] of questions) if (now - q.at > 6e5) questions.delete(k); if (vault.idle()) { bin = null; strong.clear(); vaultSays({ what: 'state' }); } }, 10e3); });
+app.on('before-quit', () => { unCopy(); vault.lock(); });
+
 handle('copy', (_s, t) => clipboard.writeText(String(t)));
 handle('dl', (_s, id, action, file) => {
   const d = downloads.get(id);
@@ -456,7 +494,7 @@ function buildMenu() {
     { label: 'Glide', submenu: !MAC ? [c('Settings…', 'Cmd+,', 'settings'), { role: 'quit' }] : [{ role: 'about' }, c('Check for Updates…', undefined, 'check-update'), { type: 'separator' }, c('Settings…', 'Cmd+,', 'settings'), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
     { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'New Private Window', accelerator: 'Cmd+Shift+N', click: () => createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Snip Part of Page', 'Cmd+Alt+S', 'snip'), c('Print…', 'Cmd+P', 'print')] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, c('Copy Page Link', 'Cmd+Shift+C', 'copy-link'), c('Find on Page', 'Cmd+F', 'find'), c('Find Next', 'Cmd+G', 'find-next'), c('Find Previous', 'Cmd+Shift+G', 'find-prev')] },
-    { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Take Notes', 'Cmd+Shift+Y', 'notes'), c('Focus Timer', 'Cmd+Shift+F', 'focus'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
+    { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Take Notes', 'Cmd+Shift+Y', 'notes'), c('Focus Timer', 'Cmd+Shift+F', 'focus'), c('Passwords', 'Cmd+Shift+L', 'passwords'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
     { label: 'History', submenu: [c('Back', 'Cmd+[', 'back'), c('Forward', 'Cmd+]', 'forward'), ...(MAC ? [] : [c('Back', 'Alt+Left', 'back'), c('Forward', 'Alt+Right', 'forward'), c('Reload', 'F5', 'reload')]), { type: 'separator' }, c('Library', 'Cmd+Y', 'library'), c('Downloads', 'Cmd+Shift+J', 'downloads')] },
     { label: 'Tabs', submenu: [c('Next Tab', 'Ctrl+Tab', 'next-tab'), c('Previous Tab', 'Ctrl+Shift+Tab', 'prev-tab'), { type: 'separator' }, c('Bookmark Page', 'Cmd+D', 'bookmark'), c('Pin or Unpin Tab', 'Cmd+Alt+P', 'pin'), c('Split View', 'Cmd+Shift+\\', 'split'), { type: 'separator' }, ...nums.map(n => hide(c('Tab ' + n, 'Cmd+' + n, 'tab-n', n))), ...nums.map(n => hide(c('Space ' + n, 'Ctrl+' + n, 'space-n', n)))] },
     ...(MAC ? [{ role: 'windowMenu' }] : []), // on Windows it would take Ctrl+W
