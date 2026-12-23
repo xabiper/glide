@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      - run: node test/listed.js
       - run: node test/rules.js
       - run: node test/pick.js
       - run: node test/vault-unit.js
@@ -41,18 +42,21 @@ jobs:
             node test/all.mjs core core2 foot away || ok=1
             node test/all.mjs ov priv pill || ok=1
             node test/all.mjs themes || ok=1
+            node test/all.mjs worlds fx || ok=1
             node test/all.mjs glass glass2 glass3 skins || ok=1 ;;
           helper)
             node test/all.mjs duo duo2 || ok=1
             node test/all.mjs effort who quit || ok=1
             node test/all.mjs incog leave || ok=1
-            node test/all.mjs ai ai2 || ok=1
+            node test/all.mjs ai ai2 stay || ok=1
+            node test/all.mjs pics || ok=1
             node test/all.mjs drag drag2 scroll nap accounts choose || ok=1
             node test/all.mjs docs docs2 office || ok=1 ;;
           media)
             node test/all.mjs vault || ok=1
             node test/all.mjs sounds focus snip playing || ok=1
             LIMIT=160 node test/all.mjs music mini songtab ytacct || ok=1
+            node test/all.mjs radio || ok=1
             node test/all.mjs notes notes2 || ok=1
             LIMIT=300 node test/all.mjs hear || echo 'listening failed here (test computers often have no sound card)' ;;
           esac
