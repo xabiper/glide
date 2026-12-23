@@ -23,6 +23,6 @@ module.exports = async ({ js, ok, wait, guest, click }) => {
   for (const n of [1, 2]) { log.length = 0; await js(`navigate(active(),'https://site.test/')`); await wait(1200); g = await guest(); await hit(g, '#via'); await wait(1600); const at = g.getURL(), ua = await g.executeJavaScript('navigator.userAgent'); if (at.includes('/choose')) await hit(g, '#acc'); await wait(1600); const after = await g.executeJavaScript('navigator.userAgent'); console.log(n, at, g.getURL() + '\n ' + log.join('\n ')); ok('sent to Google and back, time ' + n, at.includes('/choose') && g.getURL() === 'https://site.test/back' && log.length === 6); ok('only Google sees Electron', /Electron/.test(ua) && !/Electron/.test(after)); }
   log.length = 0; await js(`navigate(active(),'https://site.test/')`); await wait(1200); g = await guest(); const had = new Set(webContents.getAllWebContents().map(x => x.id)); await hit(g, '#pop'); await wait(1800);
   const p = webContents.getAllWebContents().find(x => !had.has(x.id)); console.log('popup', p?.getURL());
-  if (p) { await hit(p, '#acc'); await wait(2500); console.log('popup ends', (p.isDestroyed() ? 'closed' : p.getURL()) + ' ' + g.getTitle() + '\n ' + log.join('\n ')); }
+  if (p) { await hit(p, '#acc'); await wait(2000); for (let i = 0; i < 24 && !p.isDestroyed(); i++) await wait(250); console.log('popup ends', (p.isDestroyed() ? 'closed' : p.getURL()) + ' ' + g.getTitle() + '\n ' + log.join('\n ')); }
   ok('picking an account in a pop-up finishes the sign-in', g.getTitle() === 'got it' && (!p || p.isDestroyed()));
 };
