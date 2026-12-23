@@ -197,7 +197,7 @@ function layout() {
   let si = vis.findIndex(isStart); if (!vis.length) si = 0;
   const was = start.classList.contains('on'); start.classList.toggle('on', si >= 0); start.classList.toggle('focus2', split && si >= 0 && isStart(active())); if (si >= 0) put(start, si); if (was !== si >= 0) World.run(si >= 0);
   const d = $('#divider'); d.hidden = !split; if (split) d.style.left = Math.round(W * s.split.r) - 4 + 'px';
-  if (peek) placePeek();
+  if (peek) placePeek(); Glass.show();
 }
 new ResizeObserver(() => S && layout()).observe(stage);
 $('#divider').addEventListener('pointerdown', e => {

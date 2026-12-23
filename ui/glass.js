@@ -2,37 +2,44 @@
 /* The new tab page's theme, live and blurred, behind a page. The page itself is made see-through by src/guest.js, which decides where that is safe.
    Here: drawing the theme, passing the pointer on to it, and making sure the words on top stay readable. */
 const Glass = (() => {
-  const B = new Map(), CFG = { on: false, amount: 60, blur: 18, much: 'Medium', off: [] }, PANELS = { Little: 97, Medium: 80, 'A lot': 58 };
+  const KNOWN = new Map(), B = new Map(), CFG = { on: false, amount: 60, blur: 18, much: 'Medium', off: [] }, PANELS = { Little: 97, Medium: 80, 'A lot': 58 };
   const cfg = () => S.settings.bg = { ...CFG, ...S.settings.bg }, busy = document.createElement('canvas'), eye = busy.getContext('2d', { willReadFrequently: true }); busy.width = 14; busy.height = 9; let raf = 0;
   const FIND = { google: ['Google', q => 'https://www.google.com/search?q=' + q], duckduckgo: ['DuckDuckGo', q => 'https://duckduckgo.com/?q=' + q], bing: ['Bing', q => 'https://www.bing.com/search?q=' + q], brave: ['Brave', q => 'https://search.brave.com/search?q=' + q] };
   // a new size wipes the picture, so it always gets drawn for a moment after that, also while Glide is not the app in front or things are calm
   const awake = b => b.t.view?.classList.contains('on') && !document.hidden && (b.due > performance.now() || !document.body.classList.contains('over') && (document.hasFocus() || glide.test));
 
   function make(t) {
-    const b = { t, el: h('div.glassbg'), veil: h('div.glassveil'), w: null, name: '', at: 40, last: 0, seen: 0, slow: 0, need: 0 }; b.el.append(b.veil); t.view.prepend(b.el); B.set(t, b); b.see = new ResizeObserver(() => size(b)); b.see.observe(b.el); dress(b); return b;
+    const b = { t, el: h('div.glassbg'), veil: h('div.glassveil'), w: null, name: '', at: 40, last: 0, seen: 0, slow: 0, need: 0 }; b.el.append(b.veil); t.view.prepend(b.el); B.set(t, b); b.see = new ResizeObserver(() => size(b)); b.see.observe(b.el); return b;
   }
   function size(b) { const r = b.el.getBoundingClientRect(); if (!b.w || r.width < 20 || r.width === b.W && r.height === b.H) return; b.W = r.width; b.H = r.height; b.w.size(b.W, b.H, .55); b.due = performance.now() + 2500; b.seen = 0; kick(); } // it gets blurred anyway, so half the detail is plenty
+  function retire(b) { b.w?.end?.(); b.cv?.remove(); b.w = b.cv = null; b.name = ''; }
+  // Only pages you can see get drawn, plus the two you just came from: a computer can keep about sixteen of these pictures, and wipes the oldest after that
+  const shows = b => !!b.t.view?.classList.contains('on');
+  function show() { const at = performance.now(), idle = []; for (const b of B.values()) if (shows(b)) { b.left = at; dress(b); b.due = Math.max(b.due || 0, at + 400); } else if (b.w) idle.push(b); idle.sort((x, y) => (y.left || 0) - (x.left || 0)).slice(2).forEach(retire); if (B.size) kick(); }
+  function draw(b, dt) { b.w.frame(b.at += dt, dt); if (!b.lit) { b.lit = true; b.cv.style.opacity = 1; } }
   function dress(b) { // the theme of the space the page is in
-    let n = worldOf(space(b.t.space) || space()); if (!WORLDS[n]?.make || World.tooSlow) n = 'currents'; if (n === b.name) return; b.name = n; b.w?.end?.(); b.cv?.remove(); b.w = b.cv = null; b.el.classList.toggle('plain', n === 'currents');
-    if (WORLDS[n].make) try { b.cv = h('canvas'); b.w = WORLDS[n].make(b.cv); b.el.prepend(b.cv); b.W = 0; size(b); tint(b); if (b.W) for (let i = 0; i < (n === 'ink' ? 40 : 3); i++) b.w.frame(b.at += .016, .016); } catch (e) { console.error('glass', n, e.message); b.cv?.remove(); b.w = b.cv = null; b.el.classList.add('plain'); }
+    if (!shows(b)) return; let n = worldOf(space(b.t.space) || space()); if (!WORLDS[n]?.make || World.tooSlow) n = 'currents'; if (n === b.name) return; b.name = n; b.w?.end?.(); b.cv?.remove(); b.w = b.cv = null; b.el.classList.toggle('plain', n === 'currents');
+    if (WORLDS[n].make) try { b.lit = false; const cv = b.cv = h('canvas', { style: { opacity: 0 } }); cv.addEventListener('webglcontextlost', () => { if (b.cv === cv) { retire(b); setTimeout(() => B.get(b.t) === b && (dress(b), kick()), 400); } }); b.w = WORLDS[n].make(b.cv); b.el.prepend(b.cv); b.W = 0; size(b); tint(b); if (b.W) for (let i = 0; i < (n === 'ink' ? 40 : 3); i++) draw(b, .016); } catch (e) { console.error('glass', n, e.message); b.cv?.remove(); b.w = b.cv = null; b.el.classList.add('plain'); }
     b.seen = 0;
   }
   const tint = b => b.w?.hue(+getComputedStyle(document.documentElement).getPropertyValue('--h') || 220, matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE, World.page());
 
   // Reads the picture back in a few big squares and makes the veil just strong enough for text of the page's own colour.
   const lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, bright = (r, g, b) => .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
+  // A light site on a dark theme gets the theme turned light, and a dark site on a light theme gets it dimmed, instead of a grey sheet over it
+  const TURN = { flip: 'invert(1) hue-rotate(180deg) saturate(1.25)', dusk: 'brightness(.42) saturate(1.3)' }, turn = b => b.info?.mode !== 'web' || b.name === 'currents' ? '' : b.info.pale && skin().dark ? 'flip' : !b.info.pale && !skin().dark ? 'dusk' : '';
   function guard(b) {
-    const i = b.info; if (!i || !b.cv || !b.W) { b.need = 0; return paint(b); } eye.drawImage(b.cv, 0, 0, 14, 9); const d = eye.getImageData(0, 0, 14, 9).data, dark = i.mode === 'search' ? skin().dark : !i.pale, [R, G, Z] = veil(i), text = dark ? bright(225, 225, 228) : bright(50, 50, 56), want = i.mode === 'search' ? 4.2 : 5; let v = 0;
+    const i = b.info; if (!i || !b.cv || !b.W) { b.need = 0; return paint(b); } eye.filter = TURN[turn(b)] || 'none'; eye.drawImage(b.cv, 0, 0, 14, 9); eye.filter = 'none'; const d = eye.getImageData(0, 0, 14, 9).data, dark = i.mode === 'search' ? skin().dark : !i.pale, [R, G, Z] = veil(i), text = dark ? bright(225, 225, 228) : bright(50, 50, 56), want = i.mode === 'search' ? 4.2 : 5; let v = 0;
     for (; v < .96; v += .04) { let ok = 0; for (let k = 0; k < d.length; k += 4) { const x = bright(d[k] * (1 - v) + R * v, d[k + 1] * (1 - v) + G * v, d[k + 2] * (1 - v) + Z * v), c = (Math.max(x, text) + .05) / (Math.min(x, text) + .05); if (c >= want) ok++; } if (ok >= d.length / 4 * .97) break; }
     b.need = v; paint(b);
   }
   // the veil on search pages takes the theme's colour, so a photo behind it stays rosy, blue or green and never goes grey
   const tinted = dark => { const s = skin(), k = (dark ? 'd' : 'l') + s.h + '/' + s.c; if (tinted.k !== k) { eye.fillStyle = dark ? `oklch(.2 ${.052 * s.c} ${s.h})` : `oklch(.965 ${.016 * s.c} ${s.h})`; eye.fillRect(0, 0, 1, 1); tinted.v = [...eye.getImageData(0, 0, 1, 1).data].slice(0, 3); tinted.k = k; } return tinted.v; };
   const veil = i => i.mode === 'search' ? (skin().dark ? tinted(true) : tinted(false)) : i.base;
-  function paint(b) { const c = cfg(), i = b.info; if (!i) return; const amount = i.mode === 'search' ? Math.max(c.amount, 40) : c.amount; b.shown = Math.max(1 - amount / 100, b.need); b.veil.style.background = `rgb(${veil(i).join(' ')})`; b.veil.style.opacity = b.shown.toFixed(3); b.el.style.setProperty('--gb', c.blur + 'px'); }
+  function paint(b) { const c = cfg(), i = b.info; if (!i) return; const amount = i.mode === 'search' ? Math.max(c.amount, 40) : c.amount; b.shown = Math.max(1 - amount / 100, b.need); b.veil.style.background = `rgb(${veil(i).join(' ')})`; b.veil.style.opacity = b.shown.toFixed(3); b.el.style.setProperty('--gb', c.blur + 'px'); const f = turn(b); b.el.style.setProperty('--gt', TURN[f] || 'saturate(1)'); if (f !== b.turn) { b.turn = f; b.seen = 0; } }
 
   function frame(now) {
-    raf = 0; let any = false; for (const b of B.values()) { if (!awake(b) || !b.w || !b.W || b.stuck) continue; any = true; if (now - b.last < 31) continue; const gap = now - b.last; b.last = now; if (!CALM || !b.seen || b.due > now) { const dt = Math.min(.05, gap / 1000 || .03); b.w.frame(b.at += dt, dt); } if (now - b.seen > 2500) { b.seen = now; guard(b); b.slow = gap > 90 && gap < 400 ? b.slow + 1 : 0; if (b.slow > 3 && !glide.test) b.stuck = true; } }
+    raf = 0; let any = false; for (const b of B.values()) { if (!awake(b) || !b.w || !b.W || b.stuck > now && b.due <= now) continue; any = true; if (now - b.last < 31) continue; const gap = now - b.last; b.last = now; if (!CALM || !b.lit || b.due > now || now - b.seen > 2500) { const dt = Math.min(.05, gap / 1000 || .03); draw(b, dt); } if (now - b.seen > 2500) { b.seen = now; guard(b); b.slow = gap > 90 && gap < 400 ? b.slow + 1 : 0; if (b.slow > 3 && !glide.test) { b.stuck = now + 60000; b.slow = 0; } } }
     if (any) raf = requestAnimationFrame(frame);
   }
   const kick = () => { raf ||= requestAnimationFrame(frame); };
@@ -40,7 +47,8 @@ const Glass = (() => {
 
   function drop(t) { const b = B.get(t); if (!b) return; B.delete(t); b.see.disconnect(); b.w?.end?.(); b.el.remove(); b.dock?.remove(); b.palette?.remove(); t.view?.classList.remove('glass', 'found'); if (t.found) { t.found = null; if (t.el) paintTab(t); } }
   // The page says what it is: { mode, site, pale, base }, or nothing when it stays as it is.
-  function told(t, i) { t.glassAt = performance.now(); if (!i || !t.view || !['web', 'search'].includes(i.mode) || !Array.isArray(i.base) || !i.base.every(Number.isFinite)) return drop(t); const b = B.get(t) || make(t); b.info = { mode: i.mode, site: FIND[i.site] ? i.site : '', pale: !!i.pale, own: !!i.own, base: i.base.slice(0, 3).map(v => clamp(v, 0, 255)) }; dress(b); b.seen = 0; b.cv ? paint(b) : guard(b); t.view.classList.add('glass'); t.view.classList.toggle('found', b.info.own); if (b.info.own) { t.found = { q: String(i.q || '').slice(0, 200) }; paintTab(t); const v = calc(t.found.q); if (v !== null) t.wv?.send('glass-sum', t.found.q, String(v)); } else if (t.found) { t.found = null; paintTab(t); } dock(b); kick(); }
+  function told(t, i) { t.glassAt = performance.now(); if (i?.mode === 'web') { const k = String(i.host || ''); if (i.base) { KNOWN.delete(k); KNOWN.set(k, [i.base, !!i.pale]); if (KNOWN.size > 200) KNOWN.delete(KNOWN.keys().next().value); } else { const d = skin().dark, [c, p] = KNOWN.get(k) || [d ? [28, 28, 30] : [255, 255, 255], !d]; i = { ...i, base: c, pale: p }; } } // still arriving: what this site looked like last time, or else the theme's own side
+    if (!i || !t.view || !['web', 'search'].includes(i.mode) || !Array.isArray(i.base) || !i.base.every(Number.isFinite)) return drop(t); const b = B.get(t) || make(t); b.info = { mode: i.mode, site: FIND[i.site] ? i.site : '', pale: !!i.pale, own: !!i.own, base: i.base.slice(0, 3).map(v => clamp(v, 0, 255)) }; dress(b); b.seen = 0; b.cv ? paint(b) : guard(b); t.view.classList.add('glass'); t.view.classList.toggle('found', b.info.own); if (b.info.own) { t.found = { q: String(i.q || '').slice(0, 200) }; paintTab(t); const v = calc(t.found.q); if (v !== null) t.wv?.send('glass-sum', t.found.q, String(v)); } else if (t.found) { t.found = null; paintTab(t); } dock(b); kick(); }
   const left = t => { const at = performance.now(); setTimeout(() => { if (B.has(t) && !(t.glassAt > at - 500)) drop(t); }, 160); }; // went to another page that did not ask for it
 
   /* the same search somewhere else */
@@ -79,5 +87,5 @@ const Glass = (() => {
     const c = cfg(), web = t && B.get(t)?.info.mode !== 'search' && /^https?:/.test(t.url || ''), sw = (on, name, f) => h('button.sw' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': on, 'aria-label': name, onclick: e => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); f(v); Sound.ui(v ? 'on' : 'off'); } });
     return h('div.bgset', {}, h('div.line', {}, h('span', {}, 'Background on websites'), sw(c.on, 'Background on websites', switchTo)), web && h('div.line', {}, h('span', {}, 'On ' + hostHere(t)), sw(!offHere(t), 'On this site', v => setOff(t, !v))), h('div.line', {}, h('span', {}, 'Opacity'), slider('Opacity', 'amount', 5, 90)), h('div.line', {}, h('span', {}, 'Blur'), slider('Blur', 'blur', 0, 50)), h('div.line.tall', {}, h('span', {}, 'How much of the page'), seg(Object.keys(PANELS), c.much, n => { cfg().much = n; push(); save(); })));
   }
-  return { told, left, message, drop, push, skin, cfg, mark, controls, all: B, switchTo, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };
+  return { told, left, show, message, drop, push, skin, cfg, mark, controls, all: B, switchTo, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };
 })();
