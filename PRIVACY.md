@@ -10,14 +10,14 @@ Passwords are only saved if you say yes when Glide asks, or add them yourself. T
 
 Keyboard sounds never record what you type. Every key has its own sound, so the part that plays them hears which key it was, plays the sound and forgets it. In password boxes it only hears that a key was pressed. Nothing is saved, and nothing leaves your computer.
 
-Private windows don't save history, and their cookies are removed when you close them.
+Incognito windows don't save history, and their cookies are removed when you close them. Websites, and whoever runs the network or the computer, can still see what you do.
 
 ## What Glide sends, and to whom
 
 | When | What is sent | To | How to turn it off |
 | --- | --- | --- | --- |
 | You open a website | What any browser sends | That website | |
-| You type in the address bar or in the bar on Glide's search page (not in private windows) | The words you type, to get search suggestions | DuckDuckGo, even if you search with another engine | Settings > Search suggestions |
+| You type in the address bar or in the bar on Glide's search page (not in incognito) | The words you type, to get search suggestions | DuckDuckGo, even if you search with another engine | Settings > Search suggestions |
 | You open a new tab | Requests for the small icons of your bookmarks and your Google picture | The websites they belong to | Remove the bookmark or account |
 | A video or song plays in another tab | A request for its cover picture | The website it comes from | |
 | Glide starts, then every 30 minutes | A request for the newest version number, and the download if there is one | GitHub | |

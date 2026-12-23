@@ -193,7 +193,7 @@ function wirePage(wc, shellId) {
   const honest = () => { if (wc.isDestroyed() || wc.isLoading()) return; const on = signIn(wc.getURL()); if (on !== !!wc.honestUA) { wc.honestUA = on; wc.setUserAgent(on ? HONEST_UA : app.userAgentFallback); } };
   wc.on('did-stop-loading', honest); wc.on('will-navigate', e => { if (!wc.isLoading() && signIn(e.url) && !wc.honestUA) { wc.honestUA = true; wc.setUserAgent(HONEST_UA); } });
   wheelKeys(wc, () => shells.get(shellId));
-  keySounds(wc, () => shells.get(shellId)); dressers.set(wc.id, dress(wc, () => ({ look: settings.look, dark: nativeTheme.shouldUseDarkColors })));
+  keySounds(wc, () => shells.get(shellId)); dressers.set(wc.id, dress(wc, () => ({ look: settings.look, dark: nativeTheme.shouldUseDarkColors || !!shells.get(shellId)?.isPrivate }))); if (shells.get(shellId)?.isPrivate) night(wc);
   guests.set(wc.id, shellId);
   lastInput.set(wc.id, 0);
   const id = wc.id;
@@ -235,6 +235,7 @@ function pageMenu(wc, p) {
     items.push({ label: 'Open Link in New Tab', click: () => open(p.linkURL, 'background') },
       { label: 'Peek at Link', click: () => open(p.linkURL, 'peek') },
       { label: 'Open Link in Split View', click: () => open(p.linkURL, 'split') },
+      { label: 'Open Link in Incognito Window', click: () => createWindow({ isPrivate: true, url: p.linkURL }) },
       { label: 'Copy Link', click: () => clipboard.writeText(p.linkURL) }); sep();
   }
   if (p.mediaType === 'image' && p.srcURL) {
@@ -261,20 +262,27 @@ function pageMenu(wc, p) {
 
 /* ---------- windows ---------- */
 let privSeq = 0;
-function createWindow({ isPrivate = false } = {}) {
+// An incognito window is always dark, whatever Glide or the computer is set to: its own window, the sites in it and the parts of a site that come from elsewhere.
+const NIGHT = { features: [{ name: 'prefers-color-scheme', value: 'dark' }] };
+function night(wc) {
+  const dbg = wc.debugger, on = id => { dbg.sendCommand('Emulation.setEmulatedMedia', NIGHT, id).catch(() => {}); dbg.sendCommand('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, id).catch(() => {}); };
+  const go = () => { if (wc.isDestroyed()) return; try { if (!dbg.isAttached()) dbg.attach('1.3'); on(); } catch (e) { console.error('night', e.message); } };
+  dbg.on('message', (_e, m, p) => { if (m === 'Target.attachedToTarget') on(p.sessionId); }); dbg.on('detach', () => setTimeout(go, 300)); go();
+}
+function createWindow({ isPrivate = false, url = '' } = {}) {
   const partition = isPrivate ? `glide-private-${++privSeq}` : MAIN_PARTITION;
   prepareSession(partition, isPrivate);
   const b = readJSON('window.json', { width: 1320, height: 860 });
   const test = !!process.env.GLIDE_TEST;
   const win = new BrowserWindow({
     width: b.width, height: b.height, ...(isPrivate || test ? {} : { x: b.x, y: b.y }), minWidth: 720, minHeight: 480,
-    title: 'Glide', show: false,
-    ...(MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, vibrancy: 'under-window', visualEffectState: 'followWindow', backgroundColor: '#00000000' }
-      : { titleBarStyle: 'hidden', backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b2a36' : '#e4edf5' }), // Windows: our own buttons in the sidebar
+    title: isPrivate ? 'Incognito' : 'Glide', show: false,
+    ...(MAC && isPrivate ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, backgroundColor: '#17151c' } : MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, vibrancy: 'under-window', visualEffectState: 'followWindow', backgroundColor: '#00000000' }
+      : { titleBarStyle: 'hidden', backgroundColor: isPrivate ? '#17151c' : nativeTheme.shouldUseDarkColors ? '#1b2a36' : '#e4edf5' }), // Windows: our own buttons in the sidebar
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true, spellcheck: false, additionalArguments: [`--glide-partition=${partition}`, `--glide-private=${isPrivate ? 1 : 0}`, `--glide-test=${process.env.GLIDE_TEST ? 1 : 0}`] },
   });
   const wc = win.webContents, wid = wc.id;
-  shells.set(wid, { win, partition, isPrivate });
+  shells.set(wid, { win, partition, isPrivate, urls: isWeb(url) ? [url] : [] }); if (isPrivate) night(wc);
   if (!MAC) { win.setMenuBarVisibility(false); for (const [n, on] of [['maximize', true], ['unmaximize', false]]) win.on(n, () => wc.send('ev', { type: 'maximized', on })); }
   if (b.max && !test) win.maximize();
   win.once('ready-to-show', () => { if (test) return win.showInactive(); win.show(); if (updated) { app.focus({ steal: true }); win.moveTop(); win.focus(); } }); // macOS opens an updated app behind the others otherwise
@@ -316,14 +324,14 @@ const guestOf = (s, id) => { const wc = Number.isInteger(id) ? webContents.fromI
 // Pictures and sounds that come with Glide. The window can't fetch files itself, so it asks for them by name.
 handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|wav|flac|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
 handle('load', s => {
-  const urls = s.isPrivate ? [] : pendingUrls.splice(0);
-  return { state: s.isPrivate ? null : readJSON('state.json', null), history: s.isPrivate ? [] : readJSON('history.json', []), user: os.userInfo().username, urls, version: app.getVersion(), chrome: process.versions.chrome };
+  const urls = s.isPrivate ? s.urls.splice(0) : pendingUrls.splice(0), { name: _n, ...prefs } = (s.isPrivate && readJSON('state.json', null)?.settings) || {}; // incognito follows your settings, but knows nothing else
+  return { state: s.isPrivate ? null : readJSON('state.json', null), prefs, history: s.isPrivate ? [] : readJSON('history.json', []), user: os.userInfo().username, urls, version: app.getVersion(), chrome: process.versions.chrome };
 });
 handle('save', (s, state) => { if (!s.isPrivate) writeJSON('state.json', state); });
 handle('saveHistory', (s, h) => { if (!s.isPrivate) writeJSON('history.json', h); });
 handle('settings', (s, v) => {
   settings.adblock = !!v.adblock; settings.keys = !!v.keys; const was = settings.look; settings.look = ['Original', 'Brave'].includes(v.look) ? v.look : 'Glide'; if (was !== settings.look) { dressAll(); glassAll(); } settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
-  if (['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
+  if (!s.isPrivate && ['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
 });
 // The theme showing through pages: which pages, and how. Pages ask as they start, so there is no flash of the old look.
 const glassInfo = (wc, url) => {
@@ -441,7 +449,7 @@ const vaultOps = {
 };
 const unCopy = () => { clearTimeout(wipe); if (copied && !TESTING && clipboard.readText() === copied) clipboard.clear(); copied = null; };
 const CHANGES = new Set(['create', 'unlock', 'save', 'remove', 'undo', 'strong', 'keep', 'reset', 'change']);
-handle('vault', async (s, op, a) => { if (s.isPrivate) return { error: 'Not in private windows.' }; if (!Object.hasOwn(vaultOps, op)) return { error: 'Unknown.' }; try { const r = await vaultOps[op](s, a || {}); if (CHANGES.has(op) && !r?.error) vaultSays({ what: 'state' }); return r; } catch (e) { return { error: e.message === 'locked' ? 'Your passwords are locked.' : e.message, locked: e.message === 'locked' }; } });
+handle('vault', async (s, op, a) => { if (s.isPrivate) return { error: 'Not in incognito.' }; if (!Object.hasOwn(vaultOps, op)) return { error: 'Unknown.' }; try { const r = await vaultOps[op](s, a || {}); if (CHANGES.has(op) && !r?.error) vaultSays({ what: 'state' }); return r; } catch (e) { return { error: e.message === 'locked' ? 'Your passwords are locked.' : e.message, locked: e.message === 'locked' }; } });
 app.whenReady().then(() => { for (const e of ['lock-screen', 'suspend']) powerMonitor.on(e, () => vault.f?.how !== 'none' && lockVault()); setInterval(() => { const now = Date.now(); for (const [k, p] of entered) if (now - p.at > 9e4) entered.delete(k); for (const [k, q] of questions) if (now - q.at > 6e5) questions.delete(k); if (vault.idle()) { bin = null; strong.clear(); vaultSays({ what: 'state' }); } }, 10e3); });
 app.on('before-quit', () => { unCopy(); vault.lock(); });
 
@@ -457,7 +465,7 @@ handle('clearData', async s => { const ses = session.fromPartition(s.partition);
 app.on('before-quit', () => { session.fromPartition(MAIN_PARTITION).cookies.flushStore().catch(() => {}); }); // sign-ins are safely on disk before Glide closes or updates
 handle('makeDefault', () => WIN ? shell.openExternal('ms-settings:defaultapps?registeredAppUser=Glide') : app.setAsDefaultProtocolClient('http') && app.setAsDefaultProtocolClient('https'));
 handle('isDefault', () => WIN ? app.getApplicationNameForProtocol('https://') === 'Glide' : app.isDefaultProtocolClient('https'));
-handle('privateWindow', () => { createWindow({ isPrivate: true }); });
+handle('privateWindow', (_s, url) => { createWindow({ isPrivate: true, url: String(url || '') }); });
 const uiCalls = new Map(); let uiSeq = 0;
 const mainShell = () => [...shells.values()].find(s => !s.isPrivate && !s.win.isDestroyed());
 assistant.start({
@@ -505,7 +513,7 @@ function buildMenu() {
   const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   Menu.setApplicationMenu(Menu.buildFromTemplate(keys([
     { label: 'Glide', submenu: !MAC ? [c('Settings…', 'Cmd+,', 'settings'), { role: 'quit' }] : [{ role: 'about' }, c('Check for Updates…', undefined, 'check-update'), { type: 'separator' }, c('Settings…', 'Cmd+,', 'settings'), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
-    { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'New Private Window', accelerator: 'Cmd+Shift+N', click: () => createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Snip Part of Page', 'Cmd+Alt+S', 'snip'), c('Print…', 'Cmd+P', 'print')] },
+    { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'New Incognito Window', accelerator: 'Cmd+Shift+N', click: () => createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Snip Part of Page', 'Cmd+Alt+S', 'snip'), c('Print…', 'Cmd+P', 'print')] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, c('Copy Page Link', 'Cmd+Shift+C', 'copy-link'), c('Find on Page', 'Cmd+F', 'find'), c('Find Next', 'Cmd+G', 'find-next'), c('Find Previous', 'Cmd+Shift+G', 'find-prev')] },
     { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Take Notes', 'Cmd+Shift+Y', 'notes'), c('Focus Timer', 'Cmd+Shift+F', 'focus'), c('Passwords', 'Cmd+Shift+L', 'passwords'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
     { label: 'History', submenu: [c('Back', 'Cmd+[', 'back'), c('Forward', 'Cmd+]', 'forward'), ...(MAC ? [] : [c('Back', 'Alt+Left', 'back'), c('Forward', 'Alt+Right', 'forward'), c('Reload', 'F5', 'reload')]), { type: 'separator' }, c('Library', 'Cmd+Y', 'library'), c('Downloads', 'Cmd+Shift+J', 'downloads')] },
