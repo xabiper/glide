@@ -15,7 +15,7 @@ const Glass = (() => {
   function retire(b) { b.w?.end?.(); b.cv?.remove(); b.w = b.cv = null; b.name = ''; }
   // Only pages you can see get drawn, plus the two you just came from: a computer can keep about sixteen of these pictures, and wipes the oldest after that
   const shows = b => !!b.t.view?.classList.contains('on');
-  function show() { const at = performance.now(), idle = []; for (const b of B.values()) if (shows(b)) { b.left = at; dress(b); b.due = Math.max(b.due || 0, at + 400); } else if (b.w) idle.push(b); idle.sort((x, y) => (y.left || 0) - (x.left || 0)).slice(2).forEach(retire); if (B.size) kick(); }
+  function show() { const at = performance.now(), idle = []; for (const t of visible()) if (t?.wv && !B.has(t)) nudge(t); for (const b of B.values()) if (shows(b)) { b.left = at; dress(b); b.due = Math.max(b.due || 0, at + 400); } else if (b.w) idle.push(b); idle.sort((x, y) => (y.left || 0) - (x.left || 0)).slice(2).forEach(retire); if (B.size) kick(); }
   function draw(b, dt) { b.w.frame(b.at += dt, dt); if (!b.lit) { b.lit = true; b.cv.style.opacity = 1; } }
   function dress(b) { // the theme of the space the page is in
     if (!shows(b)) return; let n = worldOf(space(b.t.space) || space()); if (!WORLDS[n]?.make || World.tooSlow) n = 'currents'; if (n === b.name) return; b.name = n; b.w?.end?.(); b.cv?.remove(); b.w = b.cv = null; b.el.classList.toggle('plain', n === 'currents');
@@ -47,9 +47,11 @@ const Glass = (() => {
 
   function drop(t) { const b = B.get(t); if (!b) return; B.delete(t); b.see.disconnect(); b.w?.end?.(); b.el.remove(); b.dock?.remove(); b.palette?.remove(); t.view?.classList.remove('glass', 'found'); if (t.found) { t.found = null; if (t.el) paintTab(t); } }
   // The page says what it is: { mode, site, pale, base }, or nothing when it stays as it is.
-  function told(t, i) { t.glassAt = performance.now(); if (i?.mode === 'web') { const k = String(i.host || ''); if (i.base) { KNOWN.delete(k); KNOWN.set(k, [i.base, !!i.pale]); if (KNOWN.size > 200) KNOWN.delete(KNOWN.keys().next().value); } else { const d = skin().dark, [c, p] = KNOWN.get(k) || [d ? [28, 28, 30] : [255, 255, 255], !d]; i = { ...i, base: c, pale: p }; } } // still arriving: what this site looked like last time, or else the theme's own side
+  function told(t, i) { t.glassAt = performance.now(); if ((t.stays = !!i?.stay)) return drop(t); if (i?.mode === 'web') { const k = String(i.host || ''); if (i.base) { KNOWN.delete(k); KNOWN.set(k, [i.base, !!i.pale]); if (KNOWN.size > 200) KNOWN.delete(KNOWN.keys().next().value); } else { const d = skin().dark, [c, p] = KNOWN.get(k) || [d ? [28, 28, 30] : [255, 255, 255], !d]; i = { ...i, base: c, pale: p }; } } // still arriving: what this site looked like last time, or else the theme's own side
     if (!i || !t.view || !['web', 'search'].includes(i.mode) || !Array.isArray(i.base) || !i.base.every(Number.isFinite)) return drop(t); const b = B.get(t) || make(t); b.info = { mode: i.mode, site: FIND[i.site] ? i.site : '', pale: !!i.pale, own: !!i.own, base: i.base.slice(0, 3).map(v => clamp(v, 0, 255)) }; dress(b); b.seen = 0; b.cv ? paint(b) : guard(b); t.view.classList.add('glass'); t.view.classList.toggle('found', b.info.own); if (b.info.own) { t.found = { q: String(i.q || '').slice(0, 200) }; paintTab(t); const v = calc(t.found.q); if (v !== null) t.wv?.send('glass-sum', t.found.q, String(v)); } else if (t.found) { t.found = null; paintTab(t); } dock(b); kick(); }
-  const left = t => { const at = performance.now(); setTimeout(() => { if (B.has(t) && !(t.glassAt > at - 500)) drop(t); }, 160); }; // went to another page that did not ask for it
+  // A page can miss its cue: it was asleep, came back out of the browser's memory, or was still starting. So it is asked again a few times when the theme should be there and isn't.
+  const nudge = (t, i = 0) => { clearTimeout(t.nudge); if (i > 5 || !cfg().on || !t.wv) return; t.nudge = setTimeout(() => { if (B.has(t) || t.stays || !t.view || !t.view.classList.contains('on') || t.errEl) return; let on = false; try { on = t.ready && /^https?:/.test(t.url) && !cfg().off.includes(new URL(t.url).host); } catch { /* not an address */ } if (on) t.wv.send('glass'); nudge(t, i + 1); }, [700, 1500, 3000, 6000, 12000, 25000][i]); };
+  const left = t => { t.stays = false; const at = performance.now(); setTimeout(() => { if (B.has(t) && !(t.glassAt > at - 500)) drop(t); }, 160); nudge(t); }; // went to another page that did not ask for it
 
   /* the same search somewhere else */
   function dock(b) {

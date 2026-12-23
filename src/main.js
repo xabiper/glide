@@ -328,8 +328,10 @@ handle('settings', (s, v) => {
 // The theme showing through pages: which pages, and how. Pages ask as they start, so there is no flash of the old look.
 const glassInfo = (wc, url) => {
   const s = shellFor(wc.id), k = s?.skin; if (!k) return null; const site = siteOf(url); if (site) return settings.look === 'Glide' ? { mode: 'search', site, dark: k.dark, h: k.h, c: k.c, calm: k.calm, ask: !s.isPrivate } : null;
-  if (!k.bg) return null; let u; try { u = new URL(url); } catch { return null; } const ms = isOffice(u); if (ms && k.office && !signIn(url) && !k.off.includes(u.host)) return { mode: 'web', panels: k.panels, calm: k.calm, office: true }; return !/^https?:$/.test(u.protocol) || ms || WORK.test(u.hostname) || signIn(url) || k.off.includes(u.host) ? null : { mode: 'web', panels: k.panels, calm: k.calm };
+  if (!k.bg) return null; let u; try { u = new URL(url); } catch { return null; } const ms = isOffice(u); if (ms && k.office && !signIn(url) && !k.off.includes(u.host)) return { mode: 'web', panels: k.panels, calm: k.calm, office: true }; return !/^https?:$/.test(u.protocol) || ms || WORK.test(u.hostname) && !lobby(u) || signIn(url) || k.off.includes(u.host) ? null : { mode: 'web', panels: k.panels, calm: k.calm };
 };
+// Editors are left alone, but the rest of those sites, like their home page and lists of files, is an ordinary website
+const EDITS = { 'canva.com': /^\/design\//, 'figma.com': /^\/(design|file|board|proto|slides|make|buzz|site)\//, 'scratch.mit.edu': /editor/, 'docs.google.com': /\/d\/|\/create|\/copy/, 'desmos.com': /calculator|geometry|3d|scientific|fourfunction|matrix/ }, lobby = u => { const k = Object.keys(EDITS).find(h => u.hostname === h || u.hostname.endsWith('.' + h)); return !!k && !EDITS[k].test(u.pathname); };
 const isOffice = u => /^https?:$/.test(u.protocol) && (OFFICE.MS.test(u.hostname) || !!process.env.GLIDE_TEST && !app.isPackaged && /^\/doc-(word|viewing)/.test(u.pathname));
 // Word, Excel, PowerPoint and OneNote keep their editor in frames of their own. Those are told here, and again whenever one of them loads.
 const officeAll = async wc => {
