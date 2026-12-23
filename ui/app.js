@@ -121,7 +121,8 @@ function activate(t, { quiet } = {}) {
   closeFind(); paintAll(); save(); if (!quiet) focusPage();
   if (t.el.isConnected) t.el.scrollIntoView({ block: 'nearest' });
 }
-const focusPage = () => { const t = target(); if (!$('#bar').hidden) return; if (live(t)) t.wv.focus(); else if (isStart(t)) focusStart(); else if (Music.is(t) && !Music.pane.contains(document.activeElement)) Music.pane.focus({ preventScroll: true }); };
+const focusPage = () => { const t = target(); if (!$('#bar').hidden) return; if (typeof Assist !== 'undefined' && Assist.holds) return Assist.focus(); // in the middle of a chat: tabs come and go, the cursor stays there
+  if (live(t)) t.wv.focus(); else if (isStart(t)) focusStart(); else if (Music.is(t) && !Music.pane.contains(document.activeElement)) Music.pane.focus({ preventScroll: true }); };
 function step(d) { const s = space(), l = s.tabs.filter(x => !T.get(x).pinned || T.get(x).wv || x === s.active); if (!l.length) return; activate(T.get(l[(l.indexOf(s.active) + d + l.length) % l.length])); }
 function mute(t) { if (Music.is(t) || t.mus && Music.uses(t)) return Music.mute(); t.muted = !t.muted; if (t.ready) t.wv.setAudioMuted(t.muted); paintTab(t); paintPlaying(); }
 

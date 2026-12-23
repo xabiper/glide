@@ -493,7 +493,7 @@ handle('dl', (_s, id, action, file) => {
 });
 handle('reveal', (_s, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
 handle('clearData', async s => { const ses = session.fromPartition(s.partition); await ses.clearStorageData(); await ses.clearCache(); if (!s.isPrivate) await music.account.signOut(); });
-app.on('before-quit', () => { session.fromPartition(MAIN_PARTITION).cookies.flushStore().catch(() => {}); }); // sign-ins are safely on disk before Glide closes or updates
+app.on('before-quit', () => { session.fromPartition(MAIN_PARTITION).cookies.flushStore().catch(() => {}); session.fromPartition(MAIN_PARTITION).flushStorageData(); }); // sign-ins are safely on disk before Glide closes or updates
 handle('makeDefault', () => WIN ? shell.openExternal('ms-settings:defaultapps?registeredAppUser=Glide') : app.setAsDefaultProtocolClient('http') && app.setAsDefaultProtocolClient('https'));
 handle('isDefault', () => WIN ? app.getApplicationNameForProtocol('https://') === 'Glide' : app.isDefaultProtocolClient('https'));
 handle('leaveIncognito', s => { if (s.isPrivate) setImmediate(leaveIncognito); });

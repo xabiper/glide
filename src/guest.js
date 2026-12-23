@@ -1,6 +1,9 @@
 'use strict';
 // Runs isolated inside each page. Two jobs: notice sideways two-finger swipes the page itself doesn't use, and let the theme show through.
 const { ipcRenderer, webFrame } = require('electron');
+// A page can compare its own size with the window's to guess that developer tools are open beside it. Glide's sidebar looks just like that, and Discord then hides your sign-in, which was lost
+// when Glide closed. The part of the window a page has is all the window there is for it, so that is what it gets told.
+if (process.isMainFrame && /^https?:$/.test(location.protocol)) webFrame.executeJavaScript(`for(const [k,i] of [['outerWidth','innerWidth'],['outerHeight','innerHeight']])try{Object.defineProperty(window,k,{get:()=>window[i],set(){},configurable:true,enumerable:true})}catch{}`).catch(() => {});
 let sum = 0, timer = null, blocked = false;
 const canScroll = (el, dx) => {
   for (; el && el.nodeType === 1; el = el.parentElement || el.getRootNode()?.host) {
@@ -161,11 +164,14 @@ window.addEventListener('wheel', e => {
   // White that belongs to the content: the page of a book, a slide, a worksheet, a drawing board. It has the ground's colour, but it is a sheet of its own:
   // shaped like one, lying on something, or with things placed on it by hand. One hint is not enough, two are.
   const SHEET = /(^|[^a-z])(pages?|book|flip-?book|leaf|sheet|paper|slides?|canvas|art-?board|cover|spread|comic|worksheet|flash-?card|stage|whiteboard|poster|certificate)([^a-z]|$)/i, named = e => SHEET.test(((typeof e.className === 'string' ? e.className : '') + ' ' + e.id).replace(/([a-z])([A-Z])/g, '$1 $2'));
+  const THUMB = /(page|slide|sheet|spread|scene)[a-z]*[-_ ]?(thumb|preview)/i, INSIDE = /page[-_ ]?(background|bg|number|num|label|content)/i, cls = e => typeof e.className === 'string' ? e.className : '';
   function paper(e, s, r) {
+    if (r.width >= 44 && r.height >= 30 && r.width < 260 && r.width / r.height > .4 && r.width / r.height < 2.6 && THUMB.test(cls(e))) return true; // the little pages in a row under an editor
     if (r.width < 150 || r.height < 150 || r.width >= innerWidth * .84 && r.height >= innerHeight * .5 && r.height > r.width * 1.7 || r.width >= innerWidth * .97) return false; const k = r.width / r.height; if (k < .5 || k > 2.4) return false; let n = 0;
     for (let p = e, i = 0; p && i < 4 && !rootish(p); p = up(p), i++) { if (i && p.offsetWidth >= innerWidth * .84) break; if (named(p)) { n++; break; } }
     for (let p = e, i = 0; p && i < 5 && !rootish(p); p = up(p), i++) { const t = i ? getComputedStyle(p) : s; if (t.transformStyle === 'preserve-3d' || t.perspective !== 'none' || t.transform.startsWith('matrix3d')) { n++; break; } }
-    const kids = [...e.children].slice(0, 60), q = e.childElementCount ? kids : [...(up(e)?.children || [])].filter(x => x !== e).slice(0, 60); let put_ = 0, pic = false; for (const c of q) { const t = getComputedStyle(c), b = c.getBoundingClientRect(); if (b.width < 8 || b.left < r.left - r.width * .4 || b.right > r.right + r.width * .4 || b.top > r.bottom || b.bottom < r.top) continue; if (t.position === 'absolute') put_++; if (/^(IMG|CANVAS|SVG)$/i.test(c.tagName) && b.width * b.height > r.width * r.height * .5) pic = true; } if (put_ > 1) n++; if (pic) n++;
+    const kids = [...e.children].slice(0, 60), q = e.childElementCount ? kids : [...(up(e)?.children || [])].filter(x => x !== e).slice(0, 60); let put_ = 0, pic = false; for (const c of q) { const t = getComputedStyle(c), b = c.getBoundingClientRect(); if (b.width < 8 || b.left < r.left - r.width * .4 || b.right > r.right + r.width * .4 || b.top > r.bottom || b.bottom < r.top) continue; if (t.position === 'absolute') put_++; if (/^(IMG|CANVAS|SVG)$/i.test(c.tagName) && b.width * b.height > r.width * r.height * .5) pic = true; } if (put_ > 1) n++; if (pic) n++; if (e.childElementCount && kids.some(c => INSIDE.test(cls(c)) || c.childElementCount < 4 && [...c.children].some(x => INSIDE.test(cls(x))))) n++; // it has a page number, or a background of its own
+    { let edge = false; for (let p = e, i = 0; p && i < 3 && !rootish(p) && !edge; p = up(p), i++) { const b = i ? p.getBoundingClientRect() : r; if (Math.abs(b.width - r.width) > 24 || Math.abs(b.height - r.height) > 24) break; const t = i ? getComputedStyle(p) : s; edge = t.outlineStyle !== 'none' && parseFloat(t.outlineWidth) >= 1 && document.activeElement !== p; } if (edge) n++; } // a line drawn around it, with room for nothing in between
     if ([...(up(e)?.children || [])].slice(0, 40).some(x => x !== e && x.tagName === e.tagName && Math.abs(x.offsetWidth - e.offsetWidth) < 3 && Math.abs(x.offsetHeight - e.offsetHeight) < 3 && named(x))) n++; // the page next to it
     return n > 1 || n + (lies(e, r) ? 1 : 0) > 1;
   }

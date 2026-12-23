@@ -73,6 +73,8 @@ To skip ads, press **No ads**: YouTube is then never used, and only your own son
 
 Music isn't signed in to YouTube, even when your tabs are, so what you play stays out of your YouTube history and suggestions. If you have YouTube Premium, press the account button in Music and sign in there: songs then play without ads, and count in that account's history. Signing out is in the same place.
 
+When your album or song is over, Music goes on with similar songs. It picks them from what you were just playing, not from what you usually play. Switch it off in the queue, or ask the assistant.
+
 If a song can't be played in full, Music says so and offers the 30 second preview.
 
 ## Google accounts

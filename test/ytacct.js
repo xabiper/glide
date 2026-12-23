@@ -13,7 +13,7 @@ module.exports = async ({ win, shells, js, shot, ok, wait, click }) => {
   const tabs = session.fromPartition('persist:glide'), mine = session.fromPartition('persist:glide-music'), look = session.fromPartition('glide-music-look'), far = Date.now() / 1000 + 9e6, YT = 'https://www.youtube.com/', names = async s => (await s.cookies.get({ url: YT })).map(c => c.name);
   // signed in to YouTube in the tabs
   await tabs.cookies.set({ url: YT, name: 'LOGIN_INFO', value: 'tabs-only', secure: true, httpOnly: true, sameSite: 'no_restriction', expirationDate: far }); await tabs.cookies.set({ url: B, name: 'whoami', value: 'tabs-only', expirationDate: far });
-  await js(`(S.settings.intro=false,S.settings.songBox=true,S.settings.theme='light',pushSettings(),Music.show({v:'home'}),1)`); await wait(1200);
+  await js(`(Music.similar(false),S.settings.intro=false,S.settings.songBox=true,S.settings.theme='light',pushSettings(),Music.show({v:'home'}),1)`); await wait(1200);
   const S = { id: 'a1', t: 'Night Drive', by: 'The Lanterns', d: 200, art: '' }; await js(`(Music.play(${JSON.stringify(S)}),1)`); ok('plays without any account', await until('Music.playing()'));
   ok('the tabs are signed in, Music is not', (await names(tabs)).includes('LOGIN_INFO') && !(await names(mine)).length && !(await names(look)).length && !(await M.account.linked()));
   ok('looking up and playing send nothing from the tabs', got.some(x => x[0] === '/results') && got.some(x => x[0] === '/iframe_api') && got.every(x => !x[1]) || (console.log(got), false)); ok('the player that keeps to itself', await inside('host') === B + '/apart');
@@ -30,7 +30,7 @@ module.exports = async ({ win, shells, js, shot, ok, wait, click }) => {
   // an account without Premium
   await press('.mu-acct', ''); await wait(500); await press('#pop .li', 'Sign in'); await until(async () => sheet() && !sheet().webContents.isLoading()); await js('(Music.seek(50),1)'); await signed(); sheet().webContents.loadURL(YT).catch(() => {});
   ok('closes by itself once signed in', await until(async () => !sheet()) && await until('Music.acct.on')); ok('says when there is no Premium', await until(`[...$$('#toasts .toast')].some(t=>/doesn’t have Premium/.test(t.textContent)&&/Sign out/.test(t.textContent))`)); await wait(400); await shot('no-premium');
-  ok('the song goes on where it was, signed in', await until('Music.playing()&&Music.st.pos>=49') && await inside('host') === B + '/signed'); ok('the tabs keep their own', (await tabs.cookies.get({ url: YT, name: 'LOGIN_INFO' }))[0].value === 'tabs-only'); ok('looking up songs stays signed out', !(await names(look)).length);
+  ok('the song goes on where it was, signed in', await until('Music.playing()&&Music.st.pos>=49') && await inside('host') === B + '/signed'); ok('the tabs keep their own', (await tabs.cookies.get({ url: YT, name: 'LOGIN_INFO' }))[0].value === 'tabs-only'); ok('looking up songs stays signed out', !(await names(look)).some(n => /LOGIN|SID|SAPI/.test(n)));
   await js('(Music.toggle(false),1)'); await press('#toasts button', 'Sign out'); ok('signs out again', await until('!Music.acct.on') && !(await M.account.linked()) && (await names(tabs)).includes('LOGIN_INFO')); await js('(Music.toggle(true),1)'); ok('a paused song plays on after that', await until('Music.playing()&&Music.st.pos>=49') && await inside('host') === B + '/apart');
 
   // through the assistant, with Premium
