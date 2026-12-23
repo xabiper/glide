@@ -165,7 +165,7 @@ const World = (() => {
   host.addEventListener('pointermove', e => { touched = performance.now(); if (!w || CALM) return; const [x, y] = at(e); w.move(x, y, lx ? x - lx[0] : 0, lx ? y - lx[1] : 0); lx = [x, y]; }); host.addEventListener('pointerleave', () => { lx = null; w?.leave(); });
   host.addEventListener('pointerdown', e => { if (w && !e.target.closest('button,input,.omni')) w.tap(...at(e)); });
   const api = {
-    set, get name() { return name; }, run(v) { on = v; if (v && w) { size(); tone(); } Flow.run(v && !w); kick(); }, tone: () => w ? w.tone() : '', page: colours, tint() { hue = +getComputedStyle(document.documentElement).getPropertyValue('--h') || 220; if (w) { w.hue(hue, matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE, colours()); tone(); } Flow.tint(); if (typeof Glass !== 'undefined') Glass.push(); }, burst() { touched = performance.now(); if (w) w.tap(W * .74, H * .55); else Flow.burst(); },
+    set, where: (u, v) => w?.where?.(u, v), get name() { return name; }, run(v) { on = v; if (v && w) { size(); tone(); } Flow.run(v && !w); kick(); }, tone: () => w ? w.tone() : '', page: colours, tint() { hue = +getComputedStyle(document.documentElement).getPropertyValue('--h') || 220; if (w) { w.hue(hue, matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE, colours()); tone(); } Flow.tint(); if (typeof Glass !== 'undefined') Glass.push(); }, burst() { touched = performance.now(); if (w) w.tap(W * .74, H * .55); else Flow.burst(); },
   };
   return api;
 })();

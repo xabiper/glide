@@ -35,7 +35,7 @@ class Codex {
   write(o) { if (!this.dead) this.proc.stdin.write(JSON.stringify(o) + '\n'); }
   call(method, params, ms = 30000) { return new Promise((yes, no) => { const id = ++this.n, t = setTimeout(() => { this.calls.delete(id); no(new Error('Codex did not answer.')); }, ms); this.calls.set(id, { yes: v => { clearTimeout(t); yes(v); }, no: e => { clearTimeout(t); no(e); } }); this.write({ id, method, params }); }); }
   async start({ system, tools }) {
-    await this.call('initialize', { clientInfo: { name: 'glide', title: 'Glide', version: require('electron').app.getVersion() }, capabilities: { experimentalApi: true } }); this.write({ method: 'initialized' });
+    await this.call('initialize', { clientInfo: { name: 'glide', title: 'Glide', version: require('electron').app.getVersion() }, capabilities: { experimentalApi: true } }, 75000); this.write({ method: 'initialized' });
     const a = await this.call('account/read', { refreshToken: false }); if (!a.account && a.requiresOpenaiAuth !== false) throw Object.assign(new Error('Codex needs you to sign in.'), { kind: 'signin' });
     const [ml, cf] = await Promise.all([this.call('model/list', {}), this.call('config/read', { includeLayers: false, cwd: this.cwd })]); this.models = ml.data || []; this.call('account/rateLimits/read', {}).then(r => this.limits(r.rateLimits), () => {});
     const servers = Object.fromEntries(Object.keys(cf.config?.mcp_servers || {}).map(n => [n, { enabled: false }])); this.tools = !!tools;

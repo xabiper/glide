@@ -101,7 +101,8 @@
       let g = -1, bd = .034; const [tu, tb, tt] = TREE; if (v < tb && v > tt && Math.abs(u - tu) < .012 + (v - tt) * .17) g = 9; else if (d > .1) for (const [a, b, k] of PANES) { const e = Math.hypot(a / 1000 - u, (b / 1000 - v) / PIC); if (e < bd) { bd = e; g = k; } }
       if (g >= 0 && P.l) { on[g].to = on[g].to ? 0 : 1; on[g].wait = 0; } if (d > .12) return puff(x, y, 46, 70);
       gustTo += (x < B.W / 2 ? 1 : -1) * 1.5; for (const f of F) { const dx = f.x * B.W - x, dy = f.y * B.H - y, q = Math.hypot(dx, dy) || 1; if (q < 240) { const k = (1 - q / 240) * 260; f.vx += dx / q * k; f.vy += dy / q * k; } } };
-    return { ...B.api, frame(t, dt) {
+    const where = (u, v) => [(u - view[0]) / view[2] * B.W, (1 - (1 - v - view[1]) / view[3]) * B.H]; // where something in the picture is on the page
+    return { ...B.api, where, frame(t, dt) {
       B.step(t, dt); if (!asked) load(); if (!P) { gl.clearColor(.055, .08, .13, 1); G.to(null); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0); return; }
       shown += (1 - shown) * Math.min(1, dt * 3); if (shown > .997) shown = 1; gustTo *= Math.exp(-dt * .8); gust += (gustTo - gust) * Math.min(1, dt * 2.2);
       for (const o of on) if (t > o.wait && o.v !== o.to) { o.v += (o.to - o.v) * Math.min(1, dt * (o.to ? 4 : 9)); if (Math.abs(o.v - o.to) < .004) o.v = o.to; if (o !== on[9] && P.l) stale = true; }

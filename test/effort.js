@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path');
 module.exports = async ({ app, js, cmd, shot, ok, wait }) => {
   const read = f => { try { return JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'assistant/room', f))); } catch { return {}; } }, last = () => read('codex.json').turns?.at(-1) || {};
   const until = async (c, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(c)) return true; await wait(100); } return false; };
-  const ask = async t => { await js(`(Assist.ask(${JSON.stringify(t)}),0)`); await wait(200); return until('!Assist.busy', 20000); };
+  const ask = async t => { await js(`(Assist.ask(${JSON.stringify(t)}),0)`); await wait(200); return until('!Assist.busy', 100000); };
   const by = () => js(`(b=>b&&b.who+' '+b.level)(Assist.chat.items.at(-1).by)`), mode = () => js(`$('#ai-mode').textContent`);
   const set = async n => { await js(`$('#ai-mode').click()`); await until(`!!$('.dial .seg')`); await js(`[...$$('.dial .seg button')].find(b=>b.textContent==='${n}').click()`); await wait(450); };
   await js('(S.settings.intro=false)'); await wait(2300); cmd('assistant'); await wait(900); ok('starts on Auto', /^Auto/.test(await mode()));
