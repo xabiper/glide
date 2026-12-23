@@ -44,7 +44,8 @@ jobs:
             node test/all.mjs glass glass2 glass3 skins || ok=1 ;;
           helper)
             node test/all.mjs duo duo2 || ok=1
-            node test/all.mjs effort incog leave quit || ok=1
+            node test/all.mjs effort quit || ok=1
+            node test/all.mjs incog leave || ok=1
             node test/all.mjs ai ai2 || ok=1
             node test/all.mjs drag drag2 scroll nap accounts choose || ok=1
             node test/all.mjs docs docs2 office || ok=1 ;;

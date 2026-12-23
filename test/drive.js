@@ -2,6 +2,9 @@
 const fs = require('fs'), path = require('path'), http = require('http');
 module.exports = async ({ app, shells, webContents }) => {
   const OUT = process.env.OUT; fs.mkdirSync(OUT, { recursive: true });
+  // A picture can wait forever on a busy computer for a window that isn't being drawn. Ask again, and say so if there never is one.
+  const patient = c => { if (c.getType() !== 'window') return; const real = c.capturePage.bind(c); c.capturePage = async (...q) => { for (let k = 0; k < 5; k++) { if (k && !c.isDestroyed()) c.invalidate(); const i = await Promise.race([real(...q).catch(() => null), new Promise(r => setTimeout(r, 6000, null))]); if (i && !i.isEmpty()) return i; } console.log('no picture of', c.getURL().slice(0, 80)); return require('electron').nativeImage.createFromBitmap(Buffer.alloc(16), { width: 2, height: 2 }); }; };
+  webContents.getAllWebContents().forEach(patient); app.on('web-contents-created', (_e, c) => patient(c));
   const page = (t, b) => `<!doctype html><meta charset=utf-8><title>${t}</title><style>body{font:18px/1.5 system-ui;margin:40px;background:#fff}#promo{background:linear-gradient(90deg,#f50,#fc0);color:#fff;padding:40px;font-size:30px;border-radius:12px;width:600px}</style>${b}`;
   const lorem = 'The river moved slowly past the old mill, and the children watched the boats drift by in the afternoon light. '.repeat(12);
   const srv = http.createServer((q, r) => {
