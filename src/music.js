@@ -1,5 +1,5 @@
 'use strict';
-// Glide Music. The names, covers and charts come from Apple's public catalogue. Full songs play on YouTube's own page in a tab, ads and all, or in its official little player, which stays on screen, and songs
+// Glide Music. The names, covers and charts come from Apple's public catalogue. Full songs play on YouTube's own page behind the tiny player, ads and all, or in its official little player, which stays on screen, and songs
 // from Audius, where artists share them for free, play straight from there. Nothing is downloaded or kept, and no player is taken apart. With No ads on, YouTube is not used at all. Your own files are in music-files.js.
 const { app, session, BrowserWindow } = require('electron');
 const fs = require('fs'), path = require('path'), files = require('./music-files'), account = require('./music-account');
@@ -116,7 +116,7 @@ function sessionFor(isPrivate) {
 const partition = isPrivate => isPrivate ? PRIVATE_PART : PART;
 // The window asks for the player's page. It gets no Node, a bridge that can only report, and can't be sent anywhere else.
 function attach(prefs, params, isPrivate) { sessionFor(isPrivate); for (const k of Object.keys(prefs)) if (/^node/i.test(k)) delete prefs[k]; Object.assign(prefs, { preload: path.join(__dirname, 'music-preload.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }); return params.src === PAGE; }
-// A song can also play on YouTube's own page, in a tab like any other. That tab is in Music's session, not in the one the other tabs use. Glide only looks at how far the song is; ads play as they come.
+// A song can also play on YouTube's own page, like in any browser. That page is in Music's session, not in the one the other tabs use. Glide only looks at how far the song is; ads play as they come.
 const isWatch = u => typeof u === 'string' && u.startsWith(HOSTS.watch), WORLD = 7331;
 const HOW = `(()=>{const v=document.querySelector('#movie_player video'),p=document.querySelector('#movie_player'),x=new URL(location.href).searchParams.get('v');return{v:x||'',ad:!!p&&p.classList.contains('ad-showing'),c:v?v.currentTime:0,d:v&&isFinite(v.duration)?v.duration:0,p:!v||v.paused,m:!!v&&v.muted,e:!!v&&v.ended,no:!!document.querySelector('ytd-watch-flexy[player-unavailable]'),ask:/(^|\\.)consent\\./.test(location.hostname)}})()`;
 function follow(wc, say) { let busy = false; const t = setInterval(async () => { if (wc.isDestroyed()) return clearInterval(t); if (busy) return; busy = true; const r = await Promise.race([wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: HOW }]).catch(() => null), wait(1500).then(() => null)]); busy = false; if (r) say({ type: 'song', id: wc.id, ...r }); }, 400); }
