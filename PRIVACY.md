@@ -10,7 +10,7 @@ Passwords are only saved if you say yes when Glide asks, or add them yourself. T
 
 Keyboard sounds never record what you type. Every key has its own sound, so the part that plays them hears which key it was, plays the sound and forgets it. In password boxes it only hears that a key was pressed. Nothing is saved, and nothing leaves your computer.
 
-The songs you like, the albums you make, what you played lately and the volume are kept in a file on your computer (`music.json`), and which YouTube video goes with a song in another (`music-videos.json`). Music in an incognito window saves none of that.
+The songs you like, the albums you make, what you played lately and the volume are kept in a file on your computer (`music.json`), and which YouTube video goes with a song in another (`music-videos.json`). If you add your own song files, Glide remembers where they are (`music-files.json`) and their names and covers. The files themselves are never copied or sent anywhere. Music in an incognito window saves none of that.
 
 Incognito windows don't save history, and their cookies are removed when you close them. Websites, and whoever runs the network or the computer, can still see what you do.
 

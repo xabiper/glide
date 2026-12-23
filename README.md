@@ -64,9 +64,13 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 
 ## Music
 
-Open `glide://music`, press Music on a new tab, or type `/music` in the assistant. Search any song, artist or album, like songs, make your own albums, and keep listening in the sidebar while you do something else. The assistant can do all of it too: "play something by Coldplay", "skip", "make an album called gym with these".
+Open `glide://music`, press Music on a new tab, or type `/music` in the assistant. Search any song, artist or album, like songs, make your own albums, and keep listening in the sidebar while you do something else. A tiny player sits above your spaces: it opens Music the first time, and carries on with your last song after that. The assistant can do all of it too: "play something by Coldplay", "skip", "make an album called gym with these".
 
-Names, covers and charts come from Apple's public catalogue. Full songs play in YouTube's own player, so its picture stays on screen and it can show ads. Songs artists share on Audius play from there. Glide doesn't download music. If a song can't be played in full, Music says so and offers the 30 second preview.
+Names, covers and charts come from Apple's public catalogue. Full songs play in YouTube's own player, so its picture stays on screen and it can show ads. Songs artists share on Audius play from there. Glide doesn't download music. It picks the plain audio upload over the music video when there is one.
+
+To skip ads, press **No ads**: YouTube is then never used, and only your own songs and free ones from Audius play. Add your own song files (MP3, M4A, FLAC, WAV, AAC, OGG, Opus) under **Your songs**, or drag them in. They stay where they are and play without internet.
+
+If a song can't be played in full, Music says so and offers the 30 second preview.
 
 ## Google accounts
 

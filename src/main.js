@@ -486,7 +486,7 @@ const NOTES = {
   seek: (o, s) => { const wc = guestOf(s, o.wcId); return wc ? notes.seek(wc, o.t) : false; }, show: f => notes.show(String(f)), load: () => readJSON('assistant/notes.json', []), save: l => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/notes.json', l); },
 };
 handle('notes', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(NOTES, op)) throw new Error('not allowed'); return NOTES[op](a, s); });
-handle('music', (s, op, a) => music.call(op, a, s.isPrivate));
+handle('music', (s, op, a) => music.call(op, a, s.isPrivate, s.win));
 handle('winButton', (s, b) => { const w = s.win; if (b === 'min') w.minimize(); if (b === 'max') w.isMaximized() ? w.unmaximize() : w.maximize(); if (b === 'close') w.close(); });
 handle('update', () => update.status);
 handle('checkUpdate', () => update.check());

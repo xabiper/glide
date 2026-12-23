@@ -1,7 +1,7 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const arg = k => (process.argv.find(a => a.startsWith(`--glide-${k}=`)) || '').split('=')[1];
 const calls = ['load', 'media', 'save', 'saveHistory', 'settings', 'skin', 'suggest', 'capture', 'colours', 'snap', 'grab', 'keep', 'notify', 'mem', 'busy', 'permission', 'sitePerms', 'forgetPerm', 'devtools', 'print', 'copy', 'dl', 'reveal', 'clearData', 'makeDefault', 'isDefault', 'privateWindow', 'trafficLights', 'tabMenu', 'assist', 'notes', 'music', 'vault', 'winButton', 'update', 'checkUpdate', 'installUpdate', 'getUpdate'];
-const api = { win: process.platform === 'win32', partition: arg('partition'), isPrivate: arg('private') === '1', test: arg('test') === '1', on: fn => ipcRenderer.on('ev', (_e, m) => fn(m)) };
+const api = { win: process.platform === 'win32', partition: arg('partition'), isPrivate: arg('private') === '1', test: arg('test') === '1', pathOf: f => webUtils.getPathForFile(f), on: fn => ipcRenderer.on('ev', (_e, m) => fn(m)) };
 for (const c of calls) api[c] = (...a) => ipcRenderer.invoke(c, ...a);
 contextBridge.exposeInMainWorld('glide', api);
