@@ -84,7 +84,7 @@ const Glass = (() => {
   const switchTo = on => { cfg().on = on; push(); save(); };
   // t: also offers to leave this one site alone
   function controls(t) {
-    const c = cfg(), web = t && B.get(t)?.info.mode !== 'search' && /^https?:/.test(t.url || ''), sw = (on, name, f) => h('button.sw' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': on, 'aria-label': name, onclick: e => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); f(v); Sound.ui(v ? 'on' : 'off'); } });
+    const c = cfg(), web = t && B.get(t)?.info.mode !== 'search' && /^https?:/.test(t.url || ''), sw = (on, name, f) => h('button.sw' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': on, 'aria-label': name, onclick: e => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); f(v); } });
     return h('div.bgset', {}, h('div.line', {}, h('span', {}, 'Background on websites'), sw(c.on, 'Background on websites', switchTo)), web && h('div.line', {}, h('span', {}, 'On ' + hostHere(t)), sw(!offHere(t), 'On this site', v => setOff(t, !v))), h('div.line', {}, h('span', {}, 'Opacity'), slider('Opacity', 'amount', 5, 90)), h('div.line', {}, h('span', {}, 'Blur'), slider('Blur', 'blur', 0, 50)), h('div.line.tall', {}, h('span', {}, 'How much of the page'), seg(Object.keys(PANELS), c.much, n => { cfg().much = n; push(); save(); })));
   }
   return { told, left, show, message, drop, push, skin, cfg, mark, controls, all: B, switchTo, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };

@@ -8,12 +8,12 @@ const Focus = (() => {
   const ring = (r, w) => { const n = 2 * Math.PI * r, s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), d = (r + w) * 2; s.setAttribute('viewBox', `0 0 ${d} ${d}`); s.setAttribute('class', 'fring'); for (const c of ['a', 'b']) { const e = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); for (const [k, v] of [['cx', d / 2], ['cy', d / 2], ['r', r], ['class', c], ['stroke-width', w]]) e.setAttribute(k, v); if (c === 'b') { e.setAttribute('stroke-dasharray', n); s.set = p => e.setAttribute('stroke-dashoffset', n * (1 - p)); } s.append(e); } return s; };
 
   function begin({ minutes = 25, goal = '', block = true, rest = false } = {}) {
-    if (PRIVATE) return; minutes = clamp(Math.round(minutes) || 25, 1, 240); S.focus = { goal: String(goal).trim().slice(0, 80), len: minutes * 6e4, end: Date.now() + minutes * 6e4, block: !!block && !rest, rest, paused: null, slips: 0 }; for (const t of T.values()) t.pass = 0; if (!rest) S.settings.focusLast = { minutes, block: !!block }; Sound.ui('on'); build(); tick(); save();
+    if (PRIVATE) return; minutes = clamp(Math.round(minutes) || 25, 1, 240); S.focus = { goal: String(goal).trim().slice(0, 80), len: minutes * 6e4, end: Date.now() + minutes * 6e4, block: !!block && !rest, rest, paused: null, slips: 0 }; for (const t of T.values()) t.pass = 0; if (!rest) S.settings.focusLast = { minutes, block: !!block }; build(); tick(); save();
   }
-  function stop() { if (!now()) return; S.focus = null; Sound.ui('off'); paint(); veils(); greet(); save(); }
-  function pause(v = now()?.paused == null) { const f = now(); if (!f) return; if (v && f.paused == null) f.paused = left(f); else if (!v && f.paused != null) { f.end = Date.now() + f.paused; f.paused = null; } Sound.ui('tick'); build(); tick(); save(); }
+  function stop() { if (!now()) return; S.focus = null; paint(); veils(); greet(); save(); }
+  function pause(v = now()?.paused == null) { const f = now(); if (!f) return; if (v && f.paused == null) f.paused = left(f); else if (!v && f.paused != null) { f.end = Date.now() + f.paused; f.paused = null; } build(); tick(); save(); }
   function finish() {
-    const f = now(), m = Math.round(f.len / 6e4); S.focus = null; if (!f.rest) { S.focusLog = [...(S.focusLog || []), { at: Date.now(), m, goal: f.goal }].slice(-300); } save(); paint(); veils(); greet(); Sound.ui('done'); World.burst?.();
+    const f = now(), m = Math.round(f.len / 6e4); S.focus = null; if (!f.rest) { S.focusLog = [...(S.focusLog || []), { at: Date.now(), m, goal: f.goal }].slice(-300); } save(); paint(); veils(); greet(); World.burst?.();
     const what = f.goal ? ` on ${f.goal}` : '', text = f.rest ? 'Break’s over' : `Done: ${m} minutes${what}`; glide.notify(text, f.rest ? 'Ready for another round?' : 'Time for a break.');
     toast(text, { ic: f.rest ? 'timer' : 'check', ms: 60000, action: f.rest ? ['Go again', () => begin({ ...S.settings.focusLast })] : ['5 minute break', () => begin({ minutes: 5, rest: true })] });
   }
@@ -28,7 +28,7 @@ const Focus = (() => {
 
   /* ---- covering the sites that pull you away ---- */
   function veil(t, site) {
-    const f = now(), r = ring(54, 5), n = h('b'), at = h('div.fveil', {}, h('div', {}, h('div.big', {}, r, n), h('h2', {}, f.goal ? `You’re on: ${f.goal}` : 'You’re focusing'), h('p'), h('div.r', {}, h('button.btn.pri', { onclick: () => { Sound.ui('tick'); if (t === peek) closePeek(); else if (t.ready && t.wv.canGoBack() && !hit(t.lastGood || '')) { t.wv.goBack(); } else closeTab(t); } }, 'Back to it'), h('button.btn', { onclick: () => { t.pass = Date.now() + 3e5; f.slips++; veils(); save(); } }, '5 minutes here'))));
+    const f = now(), r = ring(54, 5), n = h('b'), at = h('div.fveil', {}, h('div', {}, h('div.big', {}, r, n), h('h2', {}, f.goal ? `You’re on: ${f.goal}` : 'You’re focusing'), h('p'), h('div.r', {}, h('button.btn.pri', { onclick: () => { if (t === peek) closePeek(); else if (t.ready && t.wv.canGoBack() && !hit(t.lastGood || '')) { t.wv.goBack(); } else closeTab(t); } }, 'Back to it'), h('button.btn', { onclick: () => { t.pass = Date.now() + 3e5; f.slips++; veils(); save(); } }, '5 minutes here'))));
     at.upd = () => { r.set(left(f) / f.len); n.textContent = mmss(left(f)); $('p', at).textContent = `${site[0].toUpperCase() + site.slice(1)} will still be there in ${mins(left(f))}.`; }; at.upd(); return at;
   }
   function veils() {

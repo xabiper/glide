@@ -69,7 +69,7 @@ function openTab(url = '', { how = 'foreground', after = null, sp = S.cur, pinne
   after && !after.pinned && at >= 0 ? s.tabs.splice(at + 1, 0, t.id) : s.tabs.push(t.id);
   syncSpace(s, t);
   if (url) ensureView(t);
-  if (booted && how !== 'quiet') Sound.ui(url ? 'go' : 'open');
+
   if (how === 'foreground') activate(t); else { save(); if (how === 'background') toast('Opened in the background', { ic: 'plus', ms: 1500 }); }
   return t;
 }
@@ -110,7 +110,7 @@ function reopen() { const c = closed.pop(); if (!c) return toast('Nothing to reo
 function activate(t, { quiet } = {}) {
   if (!t) return;
   const s = space(t.space), prev = active();
-  if (prev && prev !== t) { shoot(prev); prev.last = Date.now(); if (!quiet) Sound.ui('tick'); }
+  if (prev && prev !== t) { shoot(prev); prev.last = Date.now(); }
   if (peek) closePeek(true);
   if (t.space !== S.cur) goSpace(t.space, true);
   s.active = t.id; t.last = Date.now();
@@ -431,7 +431,7 @@ function itemsFor(q, bar) {
 const suggest = q => S.settings.suggest && !PRIVATE && !asURL(q) && q[0] !== '>' ? glide.suggest(q) : Promise.resolve([]);
 let barMode = 'here';
 function choose(it, how, mode) {
-  if (it.act) return it.act(); if (it.url) Sound.ui(Object.values(ENGINES).some(e => it.url.startsWith(e)) ? 'search' : 'go');
+  if (it.act) return it.act();
   if (it.tab) return mode === 'split' ? splitWith(it.tab) : activate(it.tab);
   if (mode === 'split' || how.side) { const cur = active(); if (isStart(cur)) return navigate(cur, it.url); const t = openTab(it.url, { how: 'quiet', after: cur }); return splitWith(t); }
   if (how.newTab) return openTab(it.url); const t = peek || active(); t ? navigate(t, it.url) : openTab(it.url);
@@ -510,9 +510,9 @@ const ZOOMS = [.25, .33, .5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 
 function zoom(d, quiet) { const t = target(); if (!live(t)) return; const z = t.wv.getZoomFactor(), i = ZOOMS.reduce((b, v, n) => Math.abs(v - z) < Math.abs(ZOOMS[b] - z) ? n : b, 0), n = d ? ZOOMS[clamp(i + d, 0, ZOOMS.length - 1)] : 1; t.wv.setZoomFactor(n); if (!quiet) toast(Math.round(n * 100) + '%', { ic: 'search', ms: 1000, key: 'zoom' }); }
 async function reader() { const t = target(); if (!live(t)) return; const r = await run(t, PageTools.reader()); if (r === 'none') toast('No article to read on this page', { ic: 'book-open' }); else if (r === 'fail' || r === null) toast('This page doesn’t allow reader view', { ic: 'book-open' }); }
 async function pip(t = target()) { if (!live(t)) return; const r = await run(t, PageTools.pip, true); if (r === 'none') toast('No video on this page', { ic: 'picture-in-picture-2' }); else if (r === 'fail' || r === null) toast('This video can’t pop out', { ic: 'picture-in-picture-2' }); }
-async function snap() { const t = target(); if (!live(t)) return; const r = await glide.snap(t.wcId); if (!r) return; Sound.ui('snap'); anim(t.view, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.12)', transform: 'scale(.992)' }, { filter: 'brightness(1)', transform: 'none' }], 320); toast('Saved and copied', { img: r.thumb, action: ['Show', () => glide.reveal(r.file)] }); }
+async function snap() { const t = target(); if (!live(t)) return; const r = await glide.snap(t.wcId); if (!r) return; anim(t.view, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.12)', transform: 'scale(.992)' }, { filter: 'brightness(1)', transform: 'none' }], 320); toast('Saved and copied', { img: r.thumb, action: ['Show', () => glide.reveal(r.file)] }); }
 function copyLink(t = target()) { if (isStart(t)) return; glide.copy(t.url); toast('Link copied', { ic: 'link', ms: 1500 }); }
-function bookmark() { const t = target(); if (isStart(t)) return; const b = bookmarked(t.url); if (b) S.bookmarks.splice(S.bookmarks.indexOf(b), 1); else S.bookmarks.unshift({ url: t.url, title: t.title, icon: t.icon }); Sound.ui(b ? 'off' : 'mark'); toast(b ? 'Bookmark removed' : 'Bookmarked', { ic: 'bookmark', ms: 1600 }); save(); }
+function bookmark() { const t = target(); if (isStart(t)) return; const b = bookmarked(t.url); if (b) S.bookmarks.splice(S.bookmarks.indexOf(b), 1); else S.bookmarks.unshift({ url: t.url, title: t.title, icon: t.icon }); toast(b ? 'Bookmark removed' : 'Bookmarked', { ic: 'bookmark', ms: 1600 }); save(); }
 async function dim() { const t = target(); if (!live(t)) return; const k = hostOf(t.url); if (S.dims[k]) delete S.dims[k]; else S.dims[k] = 1; save(); for (const x of T.values()) if (x.ready && hostOf(x.url) === k) paintDim(x); if (t === peek) paintDim(t); }
 async function paintDim(t) { const want = !!S.dims[hostOf(t.url)]; if (want && !t.dimKey) t.dimKey = await t.wv.insertCSS(PageTools.dimCSS).catch(() => null); else if (!want && t.dimKey) { t.wv.removeInsertedCSS(t.dimKey).catch(() => {}); t.dimKey = null; } }
 function applySite(t) { t.dimKey = null; paintDim(t); const z = S.zaps[hostOf(t.url)]; if (z?.length) t.wv.insertCSS(z.map(s => s + '{display:none!important}').join('\n')).catch(() => {}); }
@@ -578,12 +578,12 @@ function onDownload(m) {
 let prefTab = 'General';
 async function prefs(tab) {
   const P = $('#prefs'); if (!P.hidden && !tab) return hideCard('#prefs'); if (tab) prefTab = tab; const was = !P.hidden; if (!was) closeOverlays(); const c = S.settings, set = (k, v) => { c[k] = v; pushSettings(); save(); };
-  const line = (t, s, ctl) => h('div.line', {}, h('span', {}, t, s && h('small', {}, s)), ctl), sw2 = k => h('button.sw' + (c[k] ? '.on' : ''), { role: 'switch', 'aria-label': k, onclick: e => { set(k, !c[k]); e.currentTarget.classList.toggle('on', c[k]); Sound.ui(c[k] ? 'on' : 'off'); } });
+  const line = (t, s, ctl) => h('div.line', {}, h('span', {}, t, s && h('small', {}, s)), ctl), sw2 = k => h('button.sw' + (c[k] ? '.on' : ''), { role: 'switch', 'aria-label': k, onclick: e => { set(k, !c[k]); e.currentTarget.classList.toggle('on', c[k]); } });
   const cap = s => s[0].toUpperCase() + s.slice(1), def = await glide.isDefault(), sl = { Never: 0, '15 min': 15, '30 min': 30, '2 hr': 120 }; let sure = false;
   const PAGES = {
     General: () => [line('Your name', 'Used for the start page greeting', h('input', { type: 'text', value: c.name, placeholder: INFO.user, 'aria-label': 'Your name', spellcheck: false, oninput: e => { set('name', e.target.value.trim()); greet(); } })), line('Search with', null, seg(Object.keys(ENGINES), c.engine, n => set('engine', n))), line('Search suggestions', 'What you type is sent to DuckDuckGo to get ideas', sw2('suggest')), line('Sleep unused tabs', 'They rest and stay how you left them', seg(Object.keys(sl), Object.keys(sl).find(k => sl[k] === c.sleepMin) || '30 min', n => set('sleepMin', sl[n]))), 
       !PRIVATE && line('Default browser', def ? 'Links open in Glide' : null, def ? icon('check') : h('button.btn', { onclick: async () => { await glide.makeDefault(); } }, 'Make default')), Update.row()],
-    Look: () => [line('Appearance', shade() !== c.theme ? 'White blossom is always light. This counts in your other spaces' : null, seg(['System', 'Light', 'Dark'], cap(c.theme), n => { set('theme', n.toLowerCase()); setTimeout(World.tint, 120); })), line('Theme', 'What moves behind a new tab, for this space', h('button.btn', { onclick: e => { const b = e.currentTarget, p = worldPicks(space()); p.addEventListener('click', () => { b.textContent = WORLDS[worldOf(space())].label; }); pop(b, p); } }, WORLDS[worldOf(space())].label)), line('Search pages', 'Google, Bing, DuckDuckGo and Brave. The results and answers stay theirs', seg(['Glide', 'Brave', 'Original'], c.look, n => set('look', n))), line('Background on websites', 'Your theme behind every page. Glide checks each page, so words, pictures and videos stay clear', h('button.sw' + (Glass.cfg().on ? '.on' : ''), { role: 'switch', 'aria-label': 'Background on websites', onclick: e => { Glass.switchTo(!Glass.cfg().on); e.currentTarget.classList.toggle('on', Glass.cfg().on); Sound.ui(Glass.cfg().on ? 'on' : 'off'); } })), line('Background opacity', null, Glass.slider('Background opacity', 'amount', 5, 90)), line('Background blur', null, Glass.slider('Background blur', 'blur', 0, 50)), line('How much of the page', 'A lot also shows it through boxes and bars', Glass.seg()), line('When a page closes', null, seg(PageFX.kinds, c.closeFx, n => set('closeFx', n))), line('Match page colours', 'The window picks up colours from the page and videos', sw2('ambient')), line('Launch animation', null, sw2('intro')), line('Reduce motion', 'Also turns the effects above off', sw2('calm'))],
+    Look: () => [line('Appearance', shade() !== c.theme ? 'White blossom is always light. This counts in your other spaces' : null, seg(['System', 'Light', 'Dark'], cap(c.theme), n => { set('theme', n.toLowerCase()); setTimeout(World.tint, 120); })), line('Theme', 'What moves behind a new tab, for this space', h('button.btn', { onclick: e => { const b = e.currentTarget, p = worldPicks(space()); p.addEventListener('click', () => { b.textContent = WORLDS[worldOf(space())].label; }); pop(b, p); } }, WORLDS[worldOf(space())].label)), line('Search pages', 'Google, Bing, DuckDuckGo and Brave. The results and answers stay theirs', seg(['Glide', 'Brave', 'Original'], c.look, n => set('look', n))), line('Background on websites', 'Your theme behind every page. Glide checks each page, so words, pictures and videos stay clear', h('button.sw' + (Glass.cfg().on ? '.on' : ''), { role: 'switch', 'aria-label': 'Background on websites', onclick: e => { Glass.switchTo(!Glass.cfg().on); e.currentTarget.classList.toggle('on', Glass.cfg().on); } })), line('Background opacity', null, Glass.slider('Background opacity', 'amount', 5, 90)), line('Background blur', null, Glass.slider('Background blur', 'blur', 0, 50)), line('How much of the page', 'A lot also shows it through boxes and bars', Glass.seg()), line('When a page closes', null, seg(PageFX.kinds, c.closeFx, n => set('closeFx', n))), line('Match page colours', 'The window picks up colours from the page and videos', sw2('ambient')), line('Launch animation', null, sw2('intro')), line('Reduce motion', 'Also turns the effects above off', sw2('calm'))],
     Sound: () => Sound.panel(line, sw2),
     Privacy: () => [line('Block ads and trackers', 'Turn it off for one site from page controls', sw2('adblock')), 
       !PRIVATE && line('Google accounts', Accounts.list().map(a => a.email).join(', ') || 'Accounts you sign in to are listed here', h('button.btn', { onclick: e => Accounts.list().length ? Accounts.menu(e.currentTarget) : (hideCard('#prefs'), Accounts.add()) }, Accounts.list().length ? 'Show' : 'Add')),
@@ -591,7 +591,7 @@ async function prefs(tab) {
       line('Browsing data', 'History, cookies and cached files. Signs you out of sites.', h('button.btn', { onclick: async e => { const b = e.target; if (!sure) { sure = true; b.textContent = 'Clear it all?'; return; } b.textContent = 'Clearing…'; HIST = []; saveHist(); await glide.clearData(); Accounts.clear(); b.textContent = 'Cleared'; sure = false; } }, 'Clear…'))],
   };
   const page = h('div.pg'), show = (n, first) => { prefTab = n; const a = page.offsetHeight; page.replaceChildren(...PAGES[n]().filter(Boolean)); if (first) return; const b = page.offsetHeight; anim(page, [{ height: a + 'px' }, { height: b + 'px' }], 360); [...page.children].forEach((x, i) => anim(x, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 320, SOFT, { delay: i * 22, fill: 'backwards' })); };
-  P.replaceChildren(h('div.ph', {}, h('h2', {}, 'Settings'), h('button.ib', { 'aria-label': 'Close settings', onclick: () => hideCard('#prefs') }, icon('x').firstChild)), seg(Object.keys(PAGES), prefTab, n => { Sound.ui('tick'); show(n); }), page); show(prefTab, true); if (was) return;
+  P.replaceChildren(h('div.ph', {}, h('h2', {}, 'Settings'), h('button.ib', { 'aria-label': 'Close settings', onclick: () => hideCard('#prefs') }, icon('x').firstChild)), seg(Object.keys(PAGES), prefTab, n => show(n)), page); show(prefTab, true); if (was) return;
   P.hidden = false; $('#scrim').classList.add('on'); anim(P, [{ opacity: 0, transform: 'scale(.92) translateY(14px)' }, { opacity: 1, transform: 'none' }], 460, SPRING);
 }
 function closeOverlays(except) { if (except !== 'bar') closeBar(true); hidePop(); hideCard('#prefs'); Vault.close(); Vault.hideField(); if (except !== 'library') hideCard('#library'); if (over && except !== 'over' && except !== 'bar' && except !== 'library') toggleOverview(false); if (zapping) stopZap(); }

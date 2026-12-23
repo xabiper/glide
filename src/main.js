@@ -187,8 +187,10 @@ function keySounds(wc, find) {
 
 function wirePage(wc, shellId) {
   if (!shells.get(shellId)?.isPrivate) accounts.watch(wc, a => tell(wc.id, { type: 'account', ...a }));
-  const honest = (_e, url, _same, main) => { if (main === false) return; const on = signIn(url); if (on !== !!wc.honestUA) { wc.honestUA = on; wc.setUserAgent(on ? HONEST_UA : app.userAgentFallback); } };
-  wc.on('will-navigate', e => honest(e, e.url)); wc.on('did-start-navigation', e => honest(e, e.url, e.isSameDocument, e.isMainFrame)); wc.on('will-redirect', e => honest(e, e.url, false, e.isMainFrame)); wc.on('did-redirect-navigation', e => honest(e, e.url, e.isSameDocument, e.isMainFrame));
+  // What the page's own scripts see. Changing it while something loads makes Chromium load the page before it again, which threw away the step from Google's
+  // account picker back to the site. So it waits for a quiet moment. The requests themselves always say the right thing, see onBeforeSendHeaders.
+  const honest = () => { if (wc.isDestroyed() || wc.isLoading()) return; const on = signIn(wc.getURL()); if (on !== !!wc.honestUA) { wc.honestUA = on; wc.setUserAgent(on ? HONEST_UA : app.userAgentFallback); } };
+  wc.on('did-stop-loading', honest); wc.on('will-navigate', e => { if (!wc.isLoading() && signIn(e.url) && !wc.honestUA) { wc.honestUA = true; wc.setUserAgent(HONEST_UA); } });
   wheelKeys(wc, () => shells.get(shellId));
   keySounds(wc, () => shells.get(shellId)); dressers.set(wc.id, dress(wc, () => ({ look: settings.look, dark: nativeTheme.shouldUseDarkColors })));
   guests.set(wc.id, shellId);
@@ -384,7 +386,7 @@ handle('keep', async (s, data, save) => {
   if (save) { const d = new Date(), p = n => String(n).padStart(2, '0'); file = path.join(process.env.GLIDE_DOWNLOADS || app.getPath('downloads'), `Glide snip ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} at ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`); fs.writeFileSync(file, img.toPNG()); }
   return { file, thumb: 'data:image/jpeg;base64,' + img.resize({ width: 360 }).toJPEG(82).toString('base64') };
 });
-handle('notify', (s, title, body) => { if (!process.env.GLIDE_TEST && !s.win.isFocused() && Notification.isSupported()) new Notification({ title: String(title).slice(0, 120), body: String(body).slice(0, 200) }).show(); });
+handle('notify', (s, title, body) => { if (!process.env.GLIDE_TEST && !s.win.isFocused() && Notification.isSupported()) new Notification({ title: String(title).slice(0, 120), body: String(body).slice(0, 200), silent: true }).show(); });
 handle('mem', (s, id) => {
   const wc = guestOf(s, id); if (!wc) return 0;
   const m = app.getAppMetrics().find(x => x.pid === wc.getOSProcessId());

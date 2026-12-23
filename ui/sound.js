@@ -3,7 +3,7 @@
    like S. Which key it was is only used to pick the sound, and never in password boxes. */
 const Sound = (() => {
   const R = Math.random, files = new Map(), played = []; let cx, out, idle, strokes = null, probe = null, waking = false, lastUI = 0, lastKey = 0;
-  const KEYS_ = ['Off', 'Old school', 'Creamy', 'Thocky', 'Clicky', 'Tactile', 'Smooth', 'Typewriter', 'Bubbles'], UI = 'open close shatter burn hole search go tick on off mark done snap'.split(' ');
+  const KEYS_ = ['Off', 'Old school', 'Creamy', 'Thocky', 'Clicky', 'Tactile', 'Smooth', 'Typewriter', 'Bubbles'], UI = ['close', 'shatter', 'burn', 'hole'];
 
   /* ---- playing them ---- */
   function context() {
@@ -25,7 +25,7 @@ const Sound = (() => {
     }
   }
   function ui(name, force) {
-    if (!S || !booted || !force && !S.settings.sounds || !UI.includes(name)) return; const now = performance.now(); if (!force && now - lastUI < 90) return; lastUI = now; played.push(name); if (played.length > 60) played.shift(); play('s-' + name, { rate: /mark|done/.test(name) ? 1 : .97 + R() * .06 });
+    if (!S || !booted || !force && !S.settings.sounds || !UI.includes(name)) return; const now = performance.now(); if (!force && now - lastUI < 90) return; lastUI = now; played.push(name); if (played.length > 60) played.shift(); play('s-' + name, { rate: .97 + R() * .06 });
   }
   // where each key sits, so the left of the board plays a little to the left. Also the list of keys that have a sound.
   const ROWS = ['Backquote Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal Backspace', 'Tab KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight Backslash', 'CapsLock KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Enter', 'ShiftLeft KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash ShiftRight'].map(r => r.split(' ')), PAN = {}; ROWS.forEach(r => r.forEach((c, i) => { PAN[c] = (i / (r.length - 1) - .5) * .4; }));
@@ -44,9 +44,9 @@ const Sound = (() => {
   /* ---- the settings page ---- */
   const setKeys = n => { S.settings.keys = n; pushSettings(); save(); if (n !== 'Off') demo(n); };
   function panel(line, sw) {
-    const vol = h('input.vol', { type: 'range', min: 0, max: 100, value: Math.round((S.settings.soundVol ?? .6) * 100), 'aria-label': 'Volume', oninput: e => { S.settings.soundVol = e.target.value / 100; fillVol(); save(); }, onchange: () => S.settings.keys !== 'Off' ? key('KeyG') : ui('open', true) }), fillVol = () => vol.style.setProperty('--v', vol.value + '%'); fillVol();
+    const vol = h('input.vol', { type: 'range', min: 0, max: 100, value: Math.round((S.settings.soundVol ?? .6) * 100), 'aria-label': 'Volume', oninput: e => { S.settings.soundVol = e.target.value / 100; fillVol(); save(); }, onchange: () => S.settings.keys !== 'Off' ? key('KeyG') : ui('close', true) }), fillVol = () => vol.style.setProperty('--v', vol.value + '%'); fillVol();
     const boards = h('div.boards', {}, KEYS_.map(n => h('button', { className: S.settings.keys === n ? 'on' : '', onclick: e => { setKeys(n); $$('.boards .on').forEach(x => x.classList.remove('on')); e.currentTarget.classList.add('on'); $('.trykeys')?.focus(); } }, h('i.cap', { style: { '--k': { Off: 'var(--fill2)', 'Old school': '#cfc6ae', Creamy: '#f6e8d2', Thocky: '#6d5a8c', Clicky: '#4a90d9', Tactile: '#8a6244', Smooth: '#c9473f', Typewriter: '#2f2b28', Bubbles: '#8fd3e8' }[n] } }), n)));
-    return [line('Tab and search sounds', 'Opening, closing and switching tabs, searching, bookmarks', sw('sounds')), h('div.line.tall', {}, h('span', {}, 'Keyboard', h('small', {}, 'Every key has its own sound. Plays when you type, on every page')), boards, h('input.trykeys', { type: 'text', placeholder: 'Try it here', 'aria-label': 'Try the keyboard sound', spellcheck: false })), line('Volume', null, vol)];
+    return [line('Closing a tab', 'The only sound besides the keyboard', sw('sounds')), h('div.line.tall', {}, h('span', {}, 'Keyboard', h('small', {}, 'Every key has its own sound. Plays when you type, on every page')), boards, h('input.trykeys', { type: 'text', placeholder: 'Try it here', 'aria-label': 'Try the keyboard sound', spellcheck: false })), line('Volume', null, vol)];
   }
   // loaded while nothing is happening, so they are there the moment you need them
   function warm() { if (glide.test && !probe) return; if (S.settings.sounds) for (const n of UI) get('s-' + n); const k = S.settings.keys; if (k && k !== 'Off') { map().catch(() => {}); get(file(k)); } }

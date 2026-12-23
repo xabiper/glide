@@ -13,20 +13,11 @@ Old school          zrrion                        freesound.org/s/665075
 Typewriter          Nox_Sound                     freesound.org/s/550340
 Bubbles             olehenriksen                  freesound.org/s/771257
 
-OTHER SOUNDS, from Freesound
+CLOSING A TAB
 Glass breaking      ToxicFilmzSRsounds            freesound.org/s/378568
 Burning             hnhnh                         freesound.org/s/244926
 Black hole          SlavicMagic                   freesound.org/s/446010
-Searching, opening  florianreichelt               freesound.org/s/683101
-Switches            Breviceps                     freesound.org/s/457037
-Snap and Snip       D.jones                       freesound.org/s/521854
-Focus timer done    zambolino                     freesound.org/s/439235
-
-OTHER SOUNDS, from Kenney (kenney.nl, "Interface Sounds")
-New tab, closing a tab, bookmark saved
-
-MADE FOR GLIDE
-Switching tabs
+Empty tab           Kenney                        kenney.nl, "Interface Sounds"
 
 PICTURES, from Wikimedia Commons
 Blossom, white      Amy Luo                       "Pale pink blossom (Unsplash)"
