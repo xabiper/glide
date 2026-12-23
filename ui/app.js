@@ -56,13 +56,13 @@ function paintTab(t) {
   t.tEl.textContent = st ? 'New Tab' : t.found?.q || t.title || pretty(t.url);
   const key = st ? '#' : t.found ? 'glide' : t.icon + '|' + hostOf(t.url);
   if (t.favKey !== key) { t.favKey = key; const f = st ? h('span.fav', {}, icon('sparkles')) : t.found ? h('span.fav', {}, Glass.mark()) : fav(t.icon, hostOf(t.url)); t.favEl.replaceWith(f); t.favEl = f; if (booted) anim(f, [{ scale: .3 }, { scale: 1 }], 420, SPRING); }
-  t.el.classList.toggle('loading', !!t.loading && !st); t.el.classList.toggle('asleep', (!t.wv || !!t.nap) && !st);
-  t.el.classList.toggle('audio', !!t.playing || !!t.muted); setIcon2(t.auEl, t.muted ? 'volume-x' : 'volume-2');
+  t.el.classList.toggle('loading', !!t.loading && !st); t.el.classList.toggle('asleep', (!t.wv || !!t.nap) && !st && !Music.is(t));
+  const mu = Music.is(t); t.el.classList.toggle('audio', mu ? Music.playing() : !!t.playing || !!t.muted); setIcon2(t.auEl, (mu ? Music.muted : t.muted) ? 'volume-x' : 'volume-2');
 }
 const setIcon2 = (el, n) => { if (el._n === n) return; el._n = n; el.replaceChildren(icon(n).firstChild); };
 
 function openTab(url = '', { how = 'foreground', after = null, sp = S.cur, pinned = false } = {}) {
-  const s = space(sp), cur = active();
+  const s = space(sp), cur = active(), mus = url === Music.URL && Music.tab(); if (mus) { if (how === 'foreground') activate(mus); return mus; }
   if (how === 'foreground' && url && sp === S.cur && cur && isStart(cur) && !cur.wv && !cur.pinned) { navigate(cur, url); return cur; }
   const t = makeTab({ url, space: sp, pinned }); T.set(t.id, t);
   const at = after ? s.tabs.indexOf(after.id) : -1;
@@ -97,7 +97,7 @@ function closeTab(t) {
   flip($$('.tab', s.el).filter(e => e !== el).concat($('.newtab', s.el)), () => { el.style.cssText = `position:absolute;top:${r}px;width:${w}px;pointer-events:none`; });
   anim(el, [{ opacity: 1 }, { opacity: 0, transform: 'translateX(-26px) scale(.94)' }], 220, 'ease-out').onfinish = () => el.remove();
   Sound.ui(live(t) && t.view.classList.contains('on') && !over && !CALM && !t.errEl && { Shatter: 'shatter', Burn: 'burn', 'Black hole': 'hole' }[S.settings.closeFx] || 'close'); leavePage(t); hover(null);
-  if (s.id === S.cur) { const n = active(); if (n && n.url && !n.wv) ensureView(n); paintAll(); focusPage(); }
+  if (s.id === S.cur) { const n = active(); if (n && n.url && !n.wv && !n.atStart) ensureView(n); paintAll(); focusPage(); }
   if (over) renderOverview(); save();
 }
 async function leavePage(t) {
@@ -114,19 +114,19 @@ function activate(t, { quiet } = {}) {
   if (peek) closePeek(true);
   if (t.space !== S.cur) goSpace(t.space, true);
   s.active = t.id; t.last = Date.now();
-  if (t.url && !t.wv && !t.atStart) ensureView(t);
+  if (t.url && !t.view && !t.atStart) ensureView(t);
   if (prev !== t && !quiet) { const p = isStart(t) ? start : t.view; if (p) { p.classList.remove('arrive'); void p.offsetWidth; p.classList.add('arrive'); } }
   if (over) toggleOverview(false, t);
   closeFind(); paintAll(); save(); if (!quiet) focusPage();
   if (t.el.isConnected) t.el.scrollIntoView({ block: 'nearest' });
 }
-const focusPage = () => { const t = target(); if (!$('#bar').hidden) return; if (live(t)) t.wv.focus(); else if (isStart(t)) focusStart(); };
+const focusPage = () => { const t = target(); if (!$('#bar').hidden) return; if (live(t)) t.wv.focus(); else if (isStart(t)) focusStart(); else if (Music.is(t) && !Music.pane.contains(document.activeElement)) Music.pane.focus({ preventScroll: true }); };
 function step(d) { const s = space(), l = s.tabs.filter(x => !T.get(x).pinned || T.get(x).wv || x === s.active); if (!l.length) return; activate(T.get(l[(l.indexOf(s.active) + d + l.length) % l.length])); }
-function mute(t) { t.muted = !t.muted; if (t.ready) t.wv.setAudioMuted(t.muted); paintTab(t); paintPlaying(); }
+function mute(t) { if (Music.is(t)) return Music.mute(); t.muted = !t.muted; if (t.ready) t.wv.setAudioMuted(t.muted); paintTab(t); paintPlaying(); }
 
 /* ---------- views ---------- */
 function ensureView(t, cls = '') {
-  if (t.wv) return t;
+  if (t.wv) return t; if (Music.is(t)) return Music.open(t);
   const wv = document.createElement('webview');
   wv.setAttribute('partition', glide.partition); wv.setAttribute('allowpopups', ''); wv.setAttribute('src', t.url);
   t.bar = h('div.load'); t.view = h('div.pane.fresh' + cls, {}, wv, t.bar); t.wv = wv; t.ready = false;
@@ -154,15 +154,16 @@ function ensureView(t, cls = '') {
   stage.insertBefore(t.view, $('#divider')); paintTab(t); return t;
 }
 function dropView(t, fade) {
-  const v = t.view; if (!v) return; Glass.drop(t);
+  const v = t.view; if (!v) return; if (v === Music.pane) { t.view = null; v.classList.remove('on', 'focus2'); return paintPlaying(); } Glass.drop(t);
   t.wv = t.view = t.nap = null; t.wcId = null; t.ready = t.loading = t.playing = false; t.errEl = null; paintPlaying();
   if (fade && v.classList.contains('on')) { v.style.zIndex = 2; anim(v, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], 200, 'ease-out').onfinish = () => v.remove(); } else v.remove();
 }
 function navigate(t, url) {
   if (!t) { t = openTab(url); t.born = true; paintBar(); return t; }
-  if (peek && t !== peek) closePeek(true);
+  const mus = url === Music.URL && Music.tab(); if (mus && mus !== t) { activate(mus); return mus; } if (peek && t !== peek) closePeek(true);
+  if (t.view && (url === Music.URL) !== Music.is(t)) dropView(t);
   t.url = url; t.atStart = false; t.title = ''; t.icon = ''; hover(null);
-  if (!t.wv) { ensureView(t); iris(t.view); } else if (t.ready) t.wv.loadURL(url).catch(() => {}); else t.queued = url;
+  if (!t.wv) { ensureView(t); if (start.classList.contains('on')) iris(t.view); } else if (t.ready) t.wv.loadURL(url).catch(() => {}); else t.queued = url;
   paintTab(t); paintAll(); save(); focusPage(); return t;
 }
 function iris(v) { // the page opens out of the spot you clicked
@@ -174,9 +175,9 @@ function loadBar(t, on) {
   if (on) b.animate([{ transform: 'scaleX(0)', opacity: 1 }, { transform: 'scaleX(.55)', opacity: 1, offset: .12 }, { transform: 'scaleX(.92)', opacity: 1 }], { duration: 9000, easing: 'cubic-bezier(.1,.7,.2,1)', fill: 'forwards' });
   else b.animate([{ transform: 'scaleX(.8)', opacity: 1 }, { transform: 'scaleX(1)', opacity: 1, offset: .5 }, { transform: 'scaleX(1)', opacity: 0 }], { duration: 420, easing: 'ease-out' });
 }
-function back(t = target()) { if (!t) return; if (t.atStart) return; if (t.ready && t.wv.canGoBack()) t.wv.goBack(); else if (t.born && t.wv) { t.atStart = true; paintTab(t); paintAll(); focusStart(); } }
-function forward(t = target()) { if (!t) return; if (t.atStart && t.wv) { t.atStart = false; paintTab(t); paintAll(); focusPage(); } else if (t.ready && t.wv.canGoForward()) t.wv.goForward(); }
-function reload(hard) { const t = target(); if (!live(t)) return; if (t.loading && !hard) return t.wv.stop(); if (t.errEl) return navigate(t, t.errURL || t.url); hard ? t.wv.reloadIgnoringCache() : t.wv.reload(); }
+function back(t = target()) { if (!t) return; if (t.atStart) return; if (Music.is(t) && Music.can(-1)) return Music.back(); if (t.ready && t.wv.canGoBack()) t.wv.goBack(); else if (t.born && t.view) { t.atStart = true; paintTab(t); paintAll(); focusStart(); } }
+function forward(t = target()) { if (!t) return; if (t.atStart && t.view) { t.atStart = false; paintTab(t); paintAll(); focusPage(); } else if (Music.is(t)) Music.forward(); else if (t.ready && t.wv.canGoForward()) t.wv.goForward(); }
+function reload(hard) { const t = target(); if (Music.is(t)) return Music.again(); if (!live(t)) return; if (t.loading && !hard) return t.wv.stop(); if (t.errEl) return navigate(t, t.errURL || t.url); hard ? t.wv.reloadIgnoringCache() : t.wv.reload(); }
 
 function showError(t, e) {
   const url = e.validatedURL || t.url, host = hostOf(url), code = e.errorCode; t.errURL = url; if (/^https?:/.test(url)) t.url = url;
@@ -265,10 +266,10 @@ function paintAll() {
 }
 function paintBar() {
   const t = target(), st = isStart(t), a = $('#addr'); a.classList.toggle('has', !st);
-  $('#addr-t').textContent = st ? 'Search or type an address' : hostOf(t.url) || t.url;
-  setIcon($('#addr-ic'), st ? 'search' : /^https:/.test(t.url) ? 'lock' : 'lock-open');
+  $('#addr-t').textContent = st ? 'Search or type an address' : Music.is(t) ? 'Music' : hostOf(t.url) || t.url;
+  setIcon($('#addr-ic'), st ? 'search' : Music.is(t) ? 'music' : /^https:/.test(t.url) ? 'lock' : 'lock-open');
   const n = $('#addr-site'); if (!st && t.blocked) n.dataset.n = t.blocked > 99 ? '99+' : t.blocked; else delete n.dataset.n;
-  let b = false, f = false; try { b = !st && (t.ready && t.wv.canGoBack() || t.born && !!t.wv && t !== peek); f = t && (t.atStart && !!t.wv || !st && t.ready && t.wv.canGoForward()); } catch {}
+  let b = false, f = false; try { b = !st && (t.ready && t.wv.canGoBack() || Music.is(t) && Music.can(-1) || t.born && !!t.view && t !== peek); f = t && (t.atStart && !!t.view || !st && Music.is(t) && Music.can(1) || !st && t.ready && t.wv.canGoForward()); } catch {}
   $('#b-back').disabled = !b; $('#b-fwd').disabled = !f; $('#b-reload').disabled = st; setIcon($('#b-reload'), !st && t.loading ? 'x' : 'rotate-cw');
 }
 // With a narrow sidebar or many spaces the bottom row runs out of room. Then the spaces get a row of their own.
@@ -384,7 +385,7 @@ $('#grip').addEventListener('pointerdown', e => drag(e, ev => { S.sideW = clamp(
 let np = null; const hms = s => { s = Math.max(0, Math.floor(s)); const hh = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (hh ? hh + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 function paintPlaying() {
   const box = $('#playing'), vis = visible(), t = [...T.values()].filter(x => (x.playing || x.held) && !vis.includes(x)).sort((a, b) => b.playedAt - a.playedAt)[0];
-  for (const x of T.values()) if (vis.includes(x)) x.held = false;
+  for (const x of T.values()) if (vis.includes(x)) x.held = false; if (Music.wants()) { np = null; return Music.side(box); } Music.place(true);
   if (!t) { box.classList.remove('on'); np = null; return; }
   if (np?.t !== t || !np.el.isConnected) {
     const ib = (tip, ic, f) => h('button.ib', { 'data-tip': tip, 'aria-label': tip, onclick: f }, icon(ic).firstChild), to = (v, by) => { run(t, PageTools.mediaTo(v, by)); if (np?.i) { np.i.t = clamp(by ? np.i.t + v : v, 0, np.i.d || 1e9); np.at = Date.now(); flowNp(); } }, art = h('span.art', {}, h('span.eq', {}, h('b'), h('b'), h('b'))), name = h('b'), by = h('small'), play = ib('Pause', 'pause', async () => { t.held = true; const on = await run(t, PageTools.toggleMedia, true); t.playing = !!on; paintPlaying(); lookNp(); }), fill = h('i'), rail = h('div.rail', { role: 'slider', 'aria-label': 'Where in the video' }, fill), now = h('small.tm'), all = h('small.tm');
@@ -408,7 +409,7 @@ const bookmarked = u => S.bookmarks.find(b => b.url === u);
 const COMMANDS = [
   ['New tab', 'plus', newTab, '⌘T'], ['Ask the assistant', 'sparkle', () => Assist.toggle(true), '⌘J'], ['Take notes on this page', 'notebook-pen', () => PRIVATE || Notes.open(), '⇧⌘Y'], ['See all tabs', 'layout-grid', () => toggleOverview(), '⌘E'], ['Focus timer', 'timer', () => PRIVATE || Focus.setup(), '⇧⌘F'], ['Split view', 'columns-2', splitCmd, '⇧⌘\\'], ['Zap something on this page', 'zap', () => zap(), '⇧⌘X'], ['Reader view', 'book-open', () => reader(), '⇧⌘E'], ['Dim page', 'moon', () => dim(), '⇧⌘D'],
   ['Pop out video', 'picture-in-picture-2', () => pip()], ['Snap page', 'camera', () => snap(), '⇧⌘S'], ['Snip part of this page', 'crop', () => Snip.open(), '⌥⌘S'], ['Copy page link', 'link', () => copyLink(), '⇧⌘C'], ['Bookmark this page', 'bookmark', () => bookmark(), '⌘D'], ['Pin tab', 'pin', () => pin(), '⌥⌘P'], ['Hide or show sidebar', 'panel-left', () => toggleSide(), '⌘\\'], ['Google accounts', 'user', () => { if (!Accounts.list().length) return Accounts.add(); if (!isStart(active())) openTab(''); setTimeout(() => Accounts.menu($('#accts')), 350); }], ['Add a Google account', 'plus', () => Accounts.add()], ['New space', 'sparkles', newSpace, '⌥⌘N'], ['New incognito window', 'hat-glasses', () => glide.privateWindow(), '⇧⌘N'], ['Open this page in incognito', 'hat-glasses', () => glide.privateWindow(active()?.url)],
-  ['Library', 'history', () => library('History'), '⌘Y'], ['Downloads', 'download', () => library('Downloads'), '⇧⌘J'], ['Settings', 'settings', () => prefs(), '⌘,'], ['Passwords', 'key-round', () => Vault.open(), '⇧⌘L'], ['Sound settings', 'volume-2', () => prefs('Sound')], ['Search pages look like Glide', 'palette', () => { S.settings.look = 'Glide'; pushSettings(); save(); toast('Search pages use your theme now', { ic: 'palette' }); }], ['Background on websites', 'palette', () => { Glass.switchTo(!Glass.cfg().on); toast(Glass.cfg().on ? 'Your theme shows behind websites now' : 'Websites have their own background again', { ic: 'palette' }); }], ['Home page', 'house', () => goHome()], ['Search pages look like Brave', 'palette', () => { S.settings.look = 'Brave'; pushSettings(); save(); toast('Search pages look like Brave now', { ic: 'palette' }); }], ['Search pages look original', 'palette', () => { S.settings.look = 'Original'; pushSettings(); save(); toast('Search pages have their own look again', { ic: 'palette' }); }], ...Sound.names.map(n => [n === 'Off' ? 'Keyboard sounds off' : n + ' keyboard sound', 'keyboard', () => Sound.setKeys(n)]), ...WORLDS.names.map(n => [WORLDS[n].label + ' theme', 'palette', () => pickWorld(space(), n)]), ['Next theme', 'palette', () => { const s = space(), n = WORLDS.names; pickWorld(s, n[(n.indexOf(worldOf(s)) + 1) % n.length]); toast(WORLDS[s.world].label, { ic: 'palette', ms: 1400, key: 'world' }); }], ['Reopen closed tab', 'undo-2', reopen, '⇧⌘T'], ['Close other tabs', 'x', () => { const a = active(); for (const x of [...space().tabs]) if (x !== a?.id && !T.get(x).pinned) closeTab(T.get(x)); }], ['Sleep other tabs', 'moon', () => { let n = 0; for (const t of T.values()) if (t.wv && !visible().includes(t) && !t.playing && !Notes.uses(t)) { sleep(t, true); n++; } toast(n ? `${n} tab${n > 1 ? 's' : ''} put to sleep` : 'Every other tab is already asleep', { ic: 'moon' }); }],
+  ['Library', 'history', () => library('History'), '⌘Y'], ['Downloads', 'download', () => library('Downloads'), '⇧⌘J'], ['Settings', 'settings', () => prefs(), '⌘,'], ['Music', 'music', () => Music.show()], ['Pause or play music', 'pause', () => Music.toggle()], ['Next song', 'skip-forward', () => Music.step(1)], ['Passwords', 'key-round', () => Vault.open(), '⇧⌘L'], ['Sound settings', 'volume-2', () => prefs('Sound')], ['Search pages look like Glide', 'palette', () => { S.settings.look = 'Glide'; pushSettings(); save(); toast('Search pages use your theme now', { ic: 'palette' }); }], ['Background on websites', 'palette', () => { Glass.switchTo(!Glass.cfg().on); toast(Glass.cfg().on ? 'Your theme shows behind websites now' : 'Websites have their own background again', { ic: 'palette' }); }], ['Home page', 'house', () => goHome()], ['Search pages look like Brave', 'palette', () => { S.settings.look = 'Brave'; pushSettings(); save(); toast('Search pages look like Brave now', { ic: 'palette' }); }], ['Search pages look original', 'palette', () => { S.settings.look = 'Original'; pushSettings(); save(); toast('Search pages have their own look again', { ic: 'palette' }); }], ...Sound.names.map(n => [n === 'Off' ? 'Keyboard sounds off' : n + ' keyboard sound', 'keyboard', () => Sound.setKeys(n)]), ...WORLDS.names.map(n => [WORLDS[n].label + ' theme', 'palette', () => pickWorld(space(), n)]), ['Next theme', 'palette', () => { const s = space(), n = WORLDS.names; pickWorld(s, n[(n.indexOf(worldOf(s)) + 1) % n.length]); toast(WORLDS[s.world].label, { ic: 'palette', ms: 1400, key: 'world' }); }], ['Reopen closed tab', 'undo-2', reopen, '⇧⌘T'], ['Close other tabs', 'x', () => { const a = active(); for (const x of [...space().tabs]) if (x !== a?.id && !T.get(x).pinned) closeTab(T.get(x)); }], ['Sleep other tabs', 'moon', () => { let n = 0; for (const t of T.values()) if (t.wv && !visible().includes(t) && !t.playing && !Notes.uses(t)) { sleep(t, true); n++; } toast(n ? `${n} tab${n > 1 ? 's' : ''} put to sleep` : 'Every other tab is already asleep', { ic: 'moon' }); }],
 ];
 function itemsFor(q, bar) {
   const raw = q; q = q.trim(); const low = q.toLowerCase(), out = [], seen = new Set(), add = x => { const k = x.url || x.title; if (seen.has(k)) return; seen.add(k); out.push(x); };
@@ -425,6 +426,7 @@ function itemsFor(q, bar) {
   add({ icon: 'search', title: q, sub: `Search ${S.settings.engine}`, url: searchURL(q) });
   if (!PRIVATE && !url && num === null && (words.length > 2 || /\?$/.test(q))) add({ icon: 'sparkle', title: q, sub: 'Ask the assistant', kind: '', url: 'glide:ask', act: () => Assist.ask(q) });
   [...T.values()].filter(t => t !== active() && t.url && words.every(w => (t.title + ' ' + t.url).toLowerCase().includes(w))).slice(0, 2).forEach(t => add(tabIt(t)));
+  const song = /^play\s+(.{2,80})$/i.exec(q); if (song) add({ icon: 'music', title: `Play “${song[1]}”`, sub: 'Glide Music', kind: 'Music', act: () => { Music.show(); Music.find(song[1]); } });
   if (low.length > 1) COMMANDS.filter(c => c[0].toLowerCase().split(' ').some(w => w.startsWith(low)) || c[0].toLowerCase().startsWith(low)).slice(0, 2).forEach(c => add(cmd(c)));
   hits.slice(0, 5).forEach(y => add(histIt(y))); const r = out.slice(0, 8); r.complete = out.complete; return r;
 }
@@ -492,7 +494,7 @@ $('.ov-search input').addEventListener('keydown', e => { if (e.key === 'Enter') 
 /* ---------- page controls ---------- */
 const allowed = t => S.settings.allowSites.includes((() => { try { return new URL(t.url).host; } catch { return ''; } })());
 async function sitePop() {
-  const t = target(); if (isStart(t)) return; const host = hostOf(t.url), secure = /^https:/.test(t.url), on = S.settings.adblock && !allowed(t), zaps = S.zaps[host]?.length || 0; let origin = ''; try { origin = new URL(t.url).origin; } catch {}
+  const t = target(); if (isStart(t)) return; if (Music.is(t)) return toast('This page is part of Glide', { ic: 'music' }); const host = hostOf(t.url), secure = /^https:/.test(t.url), on = S.settings.adblock && !allowed(t), zaps = S.zaps[host]?.length || 0; let origin = ''; try { origin = new URL(t.url).origin; } catch {}
   const zoomV = h('span.v', {}, Math.round((t.ready ? t.wv.getZoomFactor() : 1) * 100) + '%'), z = d => { zoom(d, true); zoomV.textContent = Math.round(t.wv.getZoomFactor() * 100) + '%'; };
   const act = (n, ic, f, on2) => h('button', { className: on2 ? 'on' : '', onclick: () => { hidePop(); f(); } }, icon(ic), n), mem = h('small', {}, '…');
   const sw = h('button.sw' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': on, 'aria-label': 'Block ads and trackers here', onclick: () => { const x = new URL(t.url).host, l = S.settings.allowSites; if (!S.settings.adblock) { S.settings.adblock = true; } else l.includes(x) ? l.splice(l.indexOf(x), 1) : l.push(x); sw.classList.toggle('on', !allowed(t)); pushSettings(); save(); setTimeout(() => reload(true), 260); } });
@@ -661,7 +663,7 @@ function fromMain(m) {
   if (m.type === 'popup-blocked') toast(`Pop-up blocked`, { ic: 'shield-check', action: ['Open', () => openTab(m.url)] });
 }
 glide.on(fromMain);
-$('#b-side').onclick = () => toggleSide(); $('#b-back').onclick = () => back(); $('#b-fwd').onclick = () => forward(); $('#b-reload').onclick = () => reload(); $('#addr-main').onclick = () => openBar(); $('#addr-site').onclick = () => popEl.hidden ? sitePop() : hidePop(); $('#b-lib').onclick = () => $('#library').hidden ? library() : hideCard('#library'); $('#b-over').onclick = () => toggleOverview(); $('#b-set').onclick = () => prefs(); $('#incog-b').onclick = () => glide.privateWindow(); $('#world-b').onclick = e => pop(e.currentTarget, worldPicks(space()));
+$('#b-side').onclick = () => toggleSide(); $('#b-back').onclick = () => back(); $('#b-fwd').onclick = () => forward(); $('#b-reload').onclick = () => reload(); $('#music-b').onclick = () => Music.show(); $('#addr-main').onclick = () => openBar(); $('#addr-site').onclick = () => popEl.hidden ? sitePop() : hidePop(); $('#b-lib').onclick = () => $('#library').hidden ? library() : hideCard('#library'); $('#b-over').onclick = () => toggleOverview(); $('#b-set').onclick = () => prefs(); $('#incog-b').onclick = () => glide.privateWindow(); $('#world-b').onclick = e => pop(e.currentTarget, worldPicks(space()));
 addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented) return; if (!popEl.hidden) hidePop(); else if (!$('#library').hidden) hideCard('#library'); else if (!$('#prefs').hidden) hideCard('#prefs'); else if (zapping) stopZap(); else if (over) toggleOverview(false); else if (peek) closePeek(); });
 
 /* ---------- updates: a pill at the top when one is ready ---------- */

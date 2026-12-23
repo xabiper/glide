@@ -10,6 +10,8 @@ Passwords are only saved if you say yes when Glide asks, or add them yourself. T
 
 Keyboard sounds never record what you type. Every key has its own sound, so the part that plays them hears which key it was, plays the sound and forgets it. In password boxes it only hears that a key was pressed. Nothing is saved, and nothing leaves your computer.
 
+The songs you like, the albums you make, what you played lately and the volume are kept in a file on your computer (`music.json`), and which YouTube video goes with a song in another (`music-videos.json`). Music in an incognito window saves none of that.
+
 Incognito windows don't save history, and their cookies are removed when you close them. Websites, and whoever runs the network or the computer, can still see what you do.
 
 ## What Glide sends, and to whom
@@ -20,6 +22,8 @@ Incognito windows don't save history, and their cookies are removed when you clo
 | You type in the address bar or in the bar on Glide's search page (not in incognito) | The words you type, to get search suggestions | DuckDuckGo, even if you search with another engine | Settings > Search suggestions |
 | You open a new tab | Requests for the small icons of your bookmarks and your Google picture | The websites they belong to | Remove the bookmark or account |
 | A video or song plays in another tab | A request for its cover picture | The website it comes from | |
+| You open or search in Music | What you search for, and requests for the charts, albums, covers and 30 second previews | Apple (its public music catalogue) and Audius | Only happens if you use Music |
+| You play a song in Music, or it is next in line | The song and artist, to find it on YouTube's results page, and what YouTube's player sends when a video plays. Music has its own cookies, so YouTube doesn't see who you are signed in as in your tabs. Songs from Audius are played straight from Audius | YouTube (Google) or Audius | Only happens if you use Music |
 | Glide starts, then every 30 minutes | A request for the newest version number, and the download if there is one | GitHub | |
 | Glide starts, if its lists are over 3 days old | A request for the ad-block lists | GitHub | |
 | You use the assistant or Notes | What you write, files you add, and what it needs for the job, such as the text or a picture of a page, your tab names and addresses, or a video's words | Anthropic, through the Claude Code app and account on your computer, or OpenAI, through the Codex app and account on your computer. If you have both, Glide picks one for each request, may pass it to the other, and passes along what was said before in that chat | Don't use them. They do nothing until you ask. You can switch Claude or Codex off in the assistant's + menu |
@@ -27,7 +31,7 @@ Incognito windows don't save history, and their cookies are removed when you clo
 
 As with any request on the internet, these services can see your IP address. When Notes listens to a page, the sound is turned into text on your computer and is not sent anywhere. Only the words are.
 
-Their own policies: [DuckDuckGo](https://duckduckgo.com/privacy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Anthropic](https://www.anthropic.com/legal/privacy), [Hugging Face](https://huggingface.co/privacy).
+Their own policies: [Apple](https://www.apple.com/legal/privacy/), [Google and YouTube](https://policies.google.com/privacy), [Audius](https://audius.co/legal/privacy-policy), [DuckDuckGo](https://duckduckgo.com/privacy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Anthropic](https://www.anthropic.com/legal/privacy), [Hugging Face](https://huggingface.co/privacy).
 
 ## Removing your data
 

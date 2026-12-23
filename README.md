@@ -62,6 +62,12 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 - **Background on websites:** your theme can show behind every other site too. Glide looks at each page and leaves pictures, videos, coloured parts and apps like Google Docs alone, and keeps the words readable. In Word, Excel, PowerPoint and OneNote it shows around the page and faintly on the paper, with a switch of its own. Off until you turn it on in *Settings > Look*, where you also set opacity, blur and how much of the page it covers. You can switch it off for one site.
 - **Sleeping tabs:** tabs you haven't used for a while rest in the background and stay how you left them. Glide may close pages you haven't typed in when many are asleep.
 
+## Music
+
+Open `glide://music`, press Music on a new tab, or type `/music` in the assistant. Search any song, artist or album, like songs, make your own albums, and keep listening in the sidebar while you do something else. The assistant can do all of it too: "play something by Coldplay", "skip", "make an album called gym with these".
+
+Names, covers and charts come from Apple's public catalogue. Full songs play in YouTube's own player, so its picture stays on screen and it can show ads. Songs artists share on Audius play from there. Glide doesn't download music. If a song can't be played in full, Music says so and offers the 30 second preview.
+
 ## Google accounts
 
 Glide lists the Google accounts you sign in to on the new tab page, so you can open Gmail, YouTube, Drive or Classroom as the right one. Only the address, name and picture are kept, on your computer. Your Google password is only saved if you say yes when Glide asks.

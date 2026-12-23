@@ -51,7 +51,7 @@ const pretty = u => { try { const x = new URL(u); return (x.host.replace(/^www\.
 function asURL(q) {
   q = q.trim();
   if (/^https?:\/\/\S+$/i.test(q)) { try { return new URL(q).href; } catch { return null; } }
-  if (/\s/.test(q) || !q) return null;
+  if (/\s/.test(q) || !q) return null; if (/^glide:(\/\/)?music\/?$/i.test(q)) return 'glide://music';
   const local = /^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])(:\d+)?([/?#].*)?$/i.test(q);
   if (local || /^([\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+[\p{L}]{2,}(:\d+)?([/?#].*)?$/iu.test(q)) { try { return new URL((local ? 'http://' : 'https://') + q).href; } catch { return null; } }
   return null;

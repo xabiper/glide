@@ -20,7 +20,7 @@ const signIn = u => /^https:\/\/accounts\.(google|youtube)\.com\//.test(u || '')
 const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still says Electron
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
-const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts'), { Vault, generate, siteOf: placeOf } = require('./vault');
+const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
 const OFFICE = require('./office-look');
 const { dress, siteOf } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
@@ -288,12 +288,13 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   win.once('ready-to-show', () => { if (test) return win.showInactive(); win.show(); if (updated) { app.focus({ steal: true }); win.moveTop(); win.focus(); } }); // macOS opens an updated app behind the others otherwise
 
   wc.on('will-attach-webview', (e, prefs, params) => {
+    if (params.partition === music.partition(isPrivate)) { if (!music.attach(prefs, params, isPrivate)) e.preventDefault(); return; } // the music player, see music.js
     // Pages never get Node, our preload bridge, or a session we did not choose.
     for (const k of Object.keys(prefs)) if (/^node/i.test(k)) delete prefs[k];
     Object.assign(prefs, { preload: path.join(__dirname, 'guest.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, plugins: true });
     if (params.partition !== partition || !(isWeb(params.src) || params.src === 'about:blank')) e.preventDefault();
   });
-  wc.on('did-attach-webview', (_e, guest) => wirePage(guest, wid));
+  wc.on('did-attach-webview', (_e, guest) => music.isPlayer(guest) ? music.wire(guest, url => wc.send('ev', { type: 'open', url, how: 'foreground' })) : wirePage(guest, wid));
   wc.on('will-navigate', e => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 
@@ -301,7 +302,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   win.on('resize', saveBounds); win.on('move', saveBounds);
   win.on('enter-full-screen', () => wc.send('ev', { type: 'fullscreen', on: true }));
   win.on('leave-full-screen', () => wc.send('ev', { type: 'fullscreen', on: false }));
-  win.on('closed', () => { shells.delete(wid); if (isPrivate) session.fromPartition(partition).clearStorageData().catch(() => {}); });
+  win.on('closed', () => { shells.delete(wid); if (!shells.size) music.shut(); if (isPrivate) for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); });
   win.loadFile(path.join(__dirname, '../ui/index.html'));
   return win;
 }
@@ -485,6 +486,7 @@ const NOTES = {
   seek: (o, s) => { const wc = guestOf(s, o.wcId); return wc ? notes.seek(wc, o.t) : false; }, show: f => notes.show(String(f)), load: () => readJSON('assistant/notes.json', []), save: l => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/notes.json', l); },
 };
 handle('notes', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(NOTES, op)) throw new Error('not allowed'); return NOTES[op](a, s); });
+handle('music', (s, op, a) => music.call(op, a, s.isPrivate));
 handle('winButton', (s, b) => { const w = s.win; if (b === 'min') w.minimize(); if (b === 'max') w.isMaximized() ? w.unmaximize() : w.maximize(); if (b === 'close') w.close(); });
 handle('update', () => update.status);
 handle('checkUpdate', () => update.check());
