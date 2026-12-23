@@ -263,7 +263,13 @@ function pageMenu(wc, p) {
 }
 
 /* ---------- windows ---------- */
-let privSeq = 0;
+let privSeq = 0, quitting = false; app.on('before-quit', () => { quitting = true; });
+// Going incognito leaves the normal window as it is, right behind. Once the last incognito window is gone it comes back to the front with all its tabs, or opens again if it was closed.
+const isPriv = w => [...shells.values()].some(s => s.isPrivate && s.win === w), leaveIncognito = () => { for (const s of [...shells.values()]) if (s.isPrivate && !s.win.isDestroyed()) s.win.close(); };
+function comeBack() {
+  if (quitting || [...shells.values()].some(s => s.isPrivate)) return; const m = mainShell(); if (!m) return void createWindow(); if (process.env.GLIDE_TEST) return m.win.showInactive();
+  if (m.win.isMinimized()) m.win.restore(); m.win.show(); m.win.focus();
+}
 // An incognito window is always dark, whatever Glide or the computer is set to: its own window, the sites in it and the parts of a site that come from elsewhere.
 const NIGHT = { features: [{ name: 'prefers-color-scheme', value: 'dark' }] };
 function night(wc) {
@@ -274,10 +280,10 @@ function night(wc) {
 function createWindow({ isPrivate = false, url = '' } = {}) {
   const partition = isPrivate ? `glide-private-${++privSeq}` : MAIN_PARTITION;
   prepareSession(partition, isPrivate);
-  const b = readJSON('window.json', { width: 1320, height: 860 });
+  quitting = false; const over = isPrivate && mainShell()?.win, b = over ? { ...over.getNormalBounds(), max: over.isMaximized() } : readJSON('window.json', { width: 1320, height: 860 }); // incognito opens right on top of the normal window
   const test = !!process.env.GLIDE_TEST;
   const win = new BrowserWindow({
-    width: b.width, height: b.height, ...(isPrivate || test ? {} : { x: b.x, y: b.y }), minWidth: 720, minHeight: 480,
+    width: b.width, height: b.height, ...(isPrivate && !over || test ? {} : { x: b.x, y: b.y }), minWidth: 720, minHeight: 480,
     title: isPrivate ? 'Incognito' : 'Glide', show: false,
     ...(MAC && isPrivate ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, backgroundColor: '#17151c' } : MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, vibrancy: 'under-window', visualEffectState: 'followWindow', backgroundColor: '#00000000' }
       : { titleBarStyle: 'hidden', backgroundColor: isPrivate ? '#17151c' : nativeTheme.shouldUseDarkColors ? '#1b2a36' : '#e4edf5' }), // Windows: our own buttons in the sidebar
@@ -304,7 +310,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   win.on('resize', saveBounds); win.on('move', saveBounds);
   win.on('enter-full-screen', () => wc.send('ev', { type: 'fullscreen', on: true }));
   win.on('leave-full-screen', () => wc.send('ev', { type: 'fullscreen', on: false }));
-  win.on('closed', () => { shells.delete(wid); if (!shells.size) music.shut(); if (isPrivate) for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); });
+  win.on('closed', () => { shells.delete(wid); if (!shells.size) music.shut(); if (isPrivate) { for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); comeBack(); } });
   win.loadFile(path.join(__dirname, '../ui/index.html'));
   return win;
 }
@@ -468,6 +474,7 @@ handle('clearData', async s => { const ses = session.fromPartition(s.partition);
 app.on('before-quit', () => { session.fromPartition(MAIN_PARTITION).cookies.flushStore().catch(() => {}); }); // sign-ins are safely on disk before Glide closes or updates
 handle('makeDefault', () => WIN ? shell.openExternal('ms-settings:defaultapps?registeredAppUser=Glide') : app.setAsDefaultProtocolClient('http') && app.setAsDefaultProtocolClient('https'));
 handle('isDefault', () => WIN ? app.getApplicationNameForProtocol('https://') === 'Glide' : app.isDefaultProtocolClient('https'));
+handle('leaveIncognito', s => { if (s.isPrivate) setImmediate(leaveIncognito); });
 handle('privateWindow', (_s, url) => { createWindow({ isPrivate: true, url: String(url || '') }); });
 const uiCalls = new Map(); let uiSeq = 0;
 const mainShell = () => [...shells.values()].find(s => !s.isPrivate && !s.win.isDestroyed());
@@ -517,7 +524,7 @@ function buildMenu() {
   const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   Menu.setApplicationMenu(Menu.buildFromTemplate(keys([
     { label: 'Glide', submenu: !MAC ? [c('Settings…', 'Cmd+,', 'settings'), { role: 'quit' }] : [{ role: 'about' }, c('Check for Updates…', undefined, 'check-update'), { type: 'separator' }, c('Settings…', 'Cmd+,', 'settings'), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
-    { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'New Incognito Window', accelerator: 'Cmd+Shift+N', click: () => createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Snip Part of Page', 'Cmd+Alt+S', 'snip'), c('Print…', 'Cmd+P', 'print')] },
+    { label: 'File', submenu: [c('New Tab', 'Cmd+T', 'new-tab'), { label: 'Open or Leave Incognito', accelerator: 'Cmd+Shift+N', click: (_i, w) => isPriv(w) ? leaveIncognito() : createWindow({ isPrivate: true }) }, c('New Space', 'Cmd+Alt+N', 'new-space'), { type: 'separator' }, c('Close Tab', 'Cmd+W', 'close-tab'), c('Reopen Closed Tab', 'Cmd+Shift+T', 'reopen'), { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' }, { type: 'separator' }, c('Snap Page', 'Cmd+Shift+S', 'snap'), c('Snip Part of Page', 'Cmd+Alt+S', 'snip'), c('Print…', 'Cmd+P', 'print')] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, c('Copy Page Link', 'Cmd+Shift+C', 'copy-link'), c('Find on Page', 'Cmd+F', 'find'), c('Find Next', 'Cmd+G', 'find-next'), c('Find Previous', 'Cmd+Shift+G', 'find-prev')] },
     { label: 'View', submenu: [c('Address & Commands', 'Cmd+L', 'address'), c('All Tabs', 'Cmd+E', 'overview'), c('Assistant', 'Cmd+J', 'assistant'), c('Take Notes', 'Cmd+Shift+Y', 'notes'), c('Focus Timer', 'Cmd+Shift+F', 'focus'), c('Passwords', 'Cmd+Shift+L', 'passwords'), c('Show or Hide Sidebar', 'Cmd+\\', 'sidebar'), { type: 'separator' }, c('Reload', 'Cmd+R', 'reload'), c('Reload Without Cache', 'Cmd+Shift+R', 'hard-reload'), { type: 'separator' }, c('Zoom In', 'Cmd+Plus', 'zoom-in'), hide(c('Zoom In', 'Cmd+=', 'zoom-in')), c('Zoom Out', 'Cmd+-', 'zoom-out'), c('Actual Size', 'Cmd+0', 'zoom-reset'), { type: 'separator' }, c('Reader View', 'Cmd+Shift+E', 'reader'), c('Zap Something', 'Cmd+Shift+X', 'zap'), c('Dim Page', 'Cmd+Shift+D', 'dim'), { type: 'separator' }, c('Page Developer Tools', 'Cmd+Alt+I', 'devtools'), { role: 'togglefullscreen' }] },
     { label: 'History', submenu: [c('Back', 'Cmd+[', 'back'), c('Forward', 'Cmd+]', 'forward'), ...(MAC ? [] : [c('Back', 'Alt+Left', 'back'), c('Forward', 'Alt+Right', 'forward'), c('Reload', 'F5', 'reload')]), { type: 'separator' }, c('Library', 'Cmd+Y', 'library'), c('Downloads', 'Cmd+Shift+J', 'downloads')] },
@@ -542,4 +549,4 @@ app.whenReady().then(async () => {
 app.on('activate', () => { if (![...shells.values()].some(s => !s.isPrivate)) createWindow(); });
 // On a Mac Glide stays in the Dock with no windows, unless an update is waiting: then closing it is the moment to install.
 const downloading = () => [...downloads.values()].some(d => d.item);
-app.on('window-all-closed', () => { if (!MAC || update.ready && !downloading()) app.quit(); });
+app.on('window-all-closed', () => { if (shells.size) return; if (!MAC || update.ready && !downloading()) app.quit(); });
