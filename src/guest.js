@@ -123,7 +123,9 @@ window.addEventListener('wheel', e => {
 
   // One flat colour for what an element is painted with, as the site meant it, or null
   const paintOf = (e, s) => { const k = /clear|panel|bar/.test(e.getAttribute('data-gl') || '') && seen.get(e); const c = k ? k.bg : rgba(s.backgroundColor); if (c[3] > .5) return c; const g = s.backgroundImage.includes('gradient') && !s.backgroundImage.includes('url(') ? stops(s.backgroundImage).filter(x => x[3] > .5) : []; return g.length && g.every(x => far(x, g[0]) < 110) ? [0, 1, 2].map(i => g.reduce((n, x) => n + x[i], 0) / g.length).concat(1) : null; };
+  let inner = null; ipcRenderer.on('glass-inner', (_e, c) => { inner = Array.isArray(c) ? [...c, 1] : null; if (S?.mode === 'web') look(); }); // Word and the like: the colour comes from the frame their editor is in
   function floor() {
+    if (inner) return inner;
     const root = document.documentElement, had = root.getAttribute('data-gl'); root.setAttribute('data-gl', 'm'); // ours off for a moment, so the page's own colour can be read
     const bottom = [document.body, root].map(e => paintOf(e, getComputedStyle(e))).find(Boolean) || null, W = innerWidth, H = innerHeight, votes = new Map(); let any = null; const all = new Map(), count = (m, c) => { const k = c.map(Math.round).join(), v = m.get(k) || [0, c]; v[0]++; m.set(k, v); };
     if (W > 40 && H > 40) grid(l => { let big = null, one = null; for (const e of l) { if (SKIP.test(e.tagName) || rootish(e)) continue; const s = getComputedStyle(e), c = paintOf(e, s); if (!c) continue; one ||= c; const r = e.getBoundingClientRect(); if (r.width >= W * .84 && r.height >= H * .55) { big = c; break; } } if (big || bottom) count(votes, big || bottom); if (one) count(all, one); });

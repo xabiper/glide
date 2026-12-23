@@ -20,6 +20,19 @@ function enter(el) {
   if (el.tag === 'input') return el.form ? { ask: true, word: 'submit', once: el.form.secret } : { ask: true, word: 'submit', once: false };
   return click(el);
 }
+// Keys. In a document they are just writing. Anywhere else a key can be a shortcut that sends or deletes, so those are a question.
+function keys(k, el, doc) { // k: { name, ch, mods, hard } from assist-write.js
+  if (k.name === 'Enter' && k.hard) return doc ? { ask: false } : { ask: true, word: 'send', once: false };
+  if (k.name === 'Enter') return doc ? { ask: false } : k.mods.has('Shift') && el?.editable ? { ask: false } : enter(el);
+  const field = !!el && (el.editable || el.tag === 'textarea' || el.tag === 'input' && !/^(button|submit|checkbox|radio|reset|file|image|range|color)$/.test(el.type));
+  if (doc || field) return { ask: false };
+  if (k.name === 'Space') return el ? click(el) : { ask: false };
+  if (/^(Delete|Backspace)$/.test(k.name || '') || !k.hard && /^[#!]$/.test(k.ch)) return { ask: true, word: 'delete', once: true };
+  return !k.name && !k.hard ? { ask: true, word: 'press keys', once: false } : { ask: false };
+}
+// A place for writing, not for sending: known document sites, or a big editor that isn't a chat. There, Return is only a new line.
+const CHAT = /(^|\.)(discord\.com|slack\.com|messenger\.com|facebook\.com|instagram\.com|whatsapp\.com|telegram\.org|teams\.microsoft\.com|teams\.live\.com|teams\.cloud\.microsoft|x\.com|twitter\.com|reddit\.com|tiktok\.com|snapchat\.com|roblox\.com|chat\.google\.com|messages\.google\.com|chatgpt\.com|claude\.ai|gemini\.google\.com|linkedin\.com|twitch\.tv)$/i;
+const document_ = ({ app, host, h, editable, code }) => !!app || !CHAT.test(host || '') && !code && !!editable && h >= 200;
 // Dropping something: fine, unless the place it lands (or the slider being slid) deletes, sends or pays.
 const BIN = /(^|[^a-z])(trash|bin|recycle|delete|remove|discard|erase)([^a-z]|$)/i;
 function drop({ from, to, on }) {
@@ -39,4 +52,4 @@ function visit(url, { known, seen }) {
   if (/(^|\.)(google|bing|duckduckgo|brave|youtube|wikipedia)\.(com|org)$/i.test(u.hostname)) return { ask: false };
   return { ask: (u.search + u.hash).length > 100 || u.pathname.length > 180 || u.hostname.length > 70 };
 }
-module.exports = { drop, click, enter, secret, visit };
+module.exports = { drop, click, enter, keys, document: document_, secret, visit };

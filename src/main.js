@@ -21,6 +21,7 @@ const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still 
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts'), { Vault, generate, siteOf: placeOf } = require('./vault');
+const OFFICE = require('./office-look');
 const { dress, siteOf } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
 const DATA = app.getPath('userData');
@@ -202,6 +203,7 @@ function wirePage(wc, shellId) {
   wc.on('destroyed', () => { dressers.delete(id); typed.delete(id); entered.delete(id); names.delete(id); guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
   wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) { typed.delete(id); blockedCount.set(id, 0); flushBlocked(id); } });
   wc.on('will-navigate', (e) => { if (/^(file|javascript):/i.test(e.url)) e.preventDefault(); });
+  let ms = 0; const office = () => { clearTimeout(ms); ms = setTimeout(() => { officeAll(wc); setTimeout(() => officeAll(wc), 2500); }, 200); }; wc.on('did-frame-navigate', (_e, _u, _c, _s, main) => { if (!main) office(); }); wc.on('did-frame-finish-load', (_e, main) => { if (!main) office(); });
   wc.on('dom-ready', () => {
     const url = wc.getURL();
     if (!isWeb(url) || !adblockOn(url)) return;
@@ -326,12 +328,19 @@ handle('settings', (s, v) => {
 // The theme showing through pages: which pages, and how. Pages ask as they start, so there is no flash of the old look.
 const glassInfo = (wc, url) => {
   const s = shellFor(wc.id), k = s?.skin; if (!k) return null; const site = siteOf(url); if (site) return settings.look === 'Glide' ? { mode: 'search', site, dark: k.dark, h: k.h, c: k.c, calm: k.calm, ask: !s.isPrivate } : null;
-  if (!k.bg) return null; let u; try { u = new URL(url); } catch { return null; } return !/^https?:$/.test(u.protocol) || WORK.test(u.hostname) || signIn(url) || k.off.includes(u.host) ? null : { mode: 'web', panels: k.panels, calm: k.calm };
+  if (!k.bg) return null; let u; try { u = new URL(url); } catch { return null; } const ms = isOffice(u); if (ms && k.office && !signIn(url) && !k.off.includes(u.host)) return { mode: 'web', panels: k.panels, calm: k.calm, office: true }; return !/^https?:$/.test(u.protocol) || ms || WORK.test(u.hostname) || signIn(url) || k.off.includes(u.host) ? null : { mode: 'web', panels: k.panels, calm: k.calm };
 };
-const glassAll = s => { for (const [id, sid] of guests) if (!s || sid === s.win.webContents.id) webContents.fromId(id)?.send('glass'); };
+const isOffice = u => /^https?:$/.test(u.protocol) && (OFFICE.MS.test(u.hostname) || !!process.env.GLIDE_TEST && !app.isPackaged && /^\/doc-(word|viewing)/.test(u.pathname));
+// Word, Excel, PowerPoint and OneNote keep their editor in frames of their own. Those are told here, and again whenever one of them loads.
+const officeAll = async wc => {
+  if (!wc || wc.isDestroyed()) return; const v = glassInfo(wc, wc.getURL()), on = !!v?.office; if (!on && !wc.glideOffice) return; wc.glideOffice = on; let base = null;
+  for (const f of wc.mainFrame.framesInSubtree) { if (f === wc.mainFrame) continue; try { if (!isOffice(new URL(f.url))) continue; base = await f.executeJavaScript(OFFICE.look(on ? { paper: v.panels >= 95 ? .95 : v.panels >= 75 ? .88 : .76 } : null)) || base; } catch { /* gone, or still empty */ } }
+  if (!wc.isDestroyed()) wc.send('glass-inner', on ? base : null);
+};
+const glassAll = s => { for (const [id, sid] of guests) if (!s || sid === s.win.webContents.id) { const wc = webContents.fromId(id); wc?.send('glass'); officeAll(wc); } };
 ipcMain.on('glass', (e, url) => { e.returnValue = guests.has(e.sender.id) && e.senderFrame === e.sender.mainFrame ? glassInfo(e.sender, String(url)) : null; });
 ipcMain.on('glass-base', (e, c) => { if (guests.has(e.sender.id) && e.senderFrame === e.sender.mainFrame) e.sender.glassBase = Array.isArray(c) && c.length === 3 && c.every(v => v >= 0 && v <= 255) ? c : null; });
-handle('skin', (s, v) => { s.skin = { dark: !!v.dark, h: +v.h || 0, c: v.c === undefined ? 1 : +v.c || 0, calm: !!v.calm, bg: !!v.bg, panels: Math.max(20, Math.min(100, +v.panels || 80)), off: Array.isArray(v.off) ? v.off.map(String) : [] }; glassAll(s); });
+handle('skin', (s, v) => { s.skin = { dark: !!v.dark, h: +v.h || 0, c: v.c === undefined ? 1 : +v.c || 0, calm: !!v.calm, bg: !!v.bg, office: v.office !== false, panels: Math.max(20, Math.min(100, +v.panels || 80)), off: Array.isArray(v.off) ? v.off.map(String) : [] }; glassAll(s); });
 // A picture of a see-through page has holes in it. Fill them with the page's colour, so its words stay readable.
 const picture = async (wc, r) => {
   const i = r ? await wc.capturePage(r) : await wc.capturePage(), c = wc.glassBase; if (!c || i.isEmpty()) return i; const { width, height } = i.getSize(), k = Math.max(1, ...i.getScaleFactors()), b = i.toBitmap({ scaleFactor: k }), w = Math.round(width * k); if (b.length < w * 4) return i;

@@ -2,7 +2,7 @@
 /* The new tab page's theme, live and blurred, behind a page. The page itself is made see-through by src/guest.js, which decides where that is safe.
    Here: drawing the theme, passing the pointer on to it, and making sure the words on top stay readable. */
 const Glass = (() => {
-  const KNOWN = new Map(), B = new Map(), CFG = { on: false, amount: 60, blur: 18, much: 'Medium', off: [] }, PANELS = { Little: 97, Medium: 80, 'A lot': 58 };
+  const KNOWN = new Map(), B = new Map(), CFG = { on: false, amount: 60, blur: 18, much: 'Medium', off: [], office: true }, PANELS = { Little: 97, Medium: 80, 'A lot': 58 };
   const cfg = () => S.settings.bg = { ...CFG, ...S.settings.bg }, busy = document.createElement('canvas'), eye = busy.getContext('2d', { willReadFrequently: true }); busy.width = 14; busy.height = 9; let raf = 0;
   const FIND = { google: ['Google', q => 'https://www.google.com/search?q=' + q], duckduckgo: ['DuckDuckGo', q => 'https://duckduckgo.com/?q=' + q], bing: ['Bing', q => 'https://www.bing.com/search?q=' + q], brave: ['Brave', q => 'https://search.brave.com/search?q=' + q] };
   // a new size wipes the picture, so it always gets drawn for a moment after that, also while Glide is not the app in front or things are calm
@@ -76,16 +76,17 @@ const Glass = (() => {
   }
 
   /* what the pages need to know. The text goes with the theme, not with light or dark mode, because the theme is what is behind it */
-  const skin = () => { const s = space(), tone = World.tone(), dark = tone ? tone === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE; return { dark, h: s.h, c: PRIVATE ? .35 : 1, calm: CALM, bg: cfg().on, panels: PANELS[cfg().much] || 80, off: cfg().off }; };
+  const skin = () => { const s = space(), tone = World.tone(), dark = tone ? tone === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE; return { dark, h: s.h, c: PRIVATE ? .35 : 1, calm: CALM, bg: cfg().on, panels: PANELS[cfg().much] || 80, off: cfg().off, office: cfg().office }; };
   let was = ''; const push = () => { if (!S) return; const v = skin(), k = JSON.stringify(v); for (const b of B.values()) { dress(b); tint(b); b.seen = 0; paint(b); } if (k !== was) { was = k; glide.skin(v); } kick(); };
   const hostHere = t => hostOf(t?.url || ''), offHere = t => cfg().off.includes(hostHere(t)), setOff = (t, v) => { const l = cfg().off, x = hostHere(t), i = l.indexOf(x); if (v && i < 0) l.push(x); if (!v && i >= 0) l.splice(i, 1); push(); save(); };
 
   const slider = (name, key, lo, hi, unit) => { const c = cfg(), v = h('input.vol', { type: 'range', min: lo, max: hi, value: c[key], 'aria-label': name }), f = () => v.style.setProperty('--v', (v.value - lo) / (hi - lo) * 100 + '%'); v.oninput = () => { cfg()[key] = +v.value; f(); for (const b of B.values()) paint(b); save(); }; f(); return v; };
+  const setOffice = on => { cfg().office = on; push(); save(); }, isOffice = t => /(^|\.)(onenote\.com|office\.com|officeapps\.live\.com|onedrive\.live\.com|cloud\.microsoft|sharepoint\.com)$/.test(hostHere(t));
   const switchTo = on => { cfg().on = on; push(); save(); };
   // t: also offers to leave this one site alone
   function controls(t) {
     const c = cfg(), web = t && B.get(t)?.info.mode !== 'search' && /^https?:/.test(t.url || ''), sw = (on, name, f) => h('button.sw' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': on, 'aria-label': name, onclick: e => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); f(v); } });
-    return h('div.bgset', {}, h('div.line', {}, h('span', {}, 'Background on websites'), sw(c.on, 'Background on websites', switchTo)), web && h('div.line', {}, h('span', {}, 'On ' + hostHere(t)), sw(!offHere(t), 'On this site', v => setOff(t, !v))), h('div.line', {}, h('span', {}, 'Opacity'), slider('Opacity', 'amount', 5, 90)), h('div.line', {}, h('span', {}, 'Blur'), slider('Blur', 'blur', 0, 50)), h('div.line.tall', {}, h('span', {}, 'How much of the page'), seg(Object.keys(PANELS), c.much, n => { cfg().much = n; push(); save(); })));
+    return h('div.bgset', {}, h('div.line', {}, h('span', {}, 'Background on websites'), sw(c.on, 'Background on websites', switchTo)), web && h('div.line', {}, h('span', {}, 'On ' + hostHere(t)), sw(!offHere(t), 'On this site', v => setOff(t, !v))), web && isOffice(t) && h('div.line', {}, h('span', {}, 'Microsoft apps'), sw(c.office, 'Background in Microsoft apps', setOffice)), h('div.line', {}, h('span', {}, 'Opacity'), slider('Opacity', 'amount', 5, 90)), h('div.line', {}, h('span', {}, 'Blur'), slider('Blur', 'blur', 0, 50)), h('div.line.tall', {}, h('span', {}, 'How much of the page'), seg(Object.keys(PANELS), c.much, n => { cfg().much = n; push(); save(); })));
   }
-  return { told, left, show, message, drop, push, skin, cfg, mark, controls, all: B, switchTo, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };
+  return { told, left, show, message, drop, push, skin, cfg, mark, controls, all: B, switchTo, setOffice, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };
 })();

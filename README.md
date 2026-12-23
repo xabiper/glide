@@ -44,6 +44,8 @@ Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things 
 
 Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. It isn't available in private windows.
 
+It can write in documents too: Word, OneNote, Google Docs, Notion and other editors. It types like a person, keeps what is there, and makes headings, lists and bold text. It also fills in forms and spreadsheets, uses keyboard shortcuts, and checks whether what it did worked. For schoolwork it helps and gives feedback, but it doesn't write the assignment.
+
 ## Notes
 
 Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson or podcast. A small window opens on top of the page. It uses the video's captions when there are some; otherwise it listens to the page and turns speech into text on your own computer with [Whisper](https://huggingface.co/onnx-community/whisper-base) (a one-time download of about 100 MB). Only the words are sent to Claude, which writes the notes. You choose the part, how deep the notes go, and how much: short, normal, lots or an exact number, like `/notes 2:00-8:30, 10 notes, focus on dates`. Record calls only if everyone on them is fine with it.
@@ -54,7 +56,7 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 - **Snip** (⌥⌘S): cut out part of a page, then draw, highlight or blur something out. Copy it, save it or give it to the assistant.
 - **Sounds:** closing a tab makes a sound, and typing can sound like a real keyboard: old school, creamy, thocky, clicky, tactile or smooth, with its own sound for every key. Or a typewriter, or bubbles. Nearly all of them are [real recordings](ui/media/CREDITS.txt). Choose in *Settings > Sound*. Keyboard sounds are off until you pick one.
 - **Search pages:** Glide has its own search page, with its own bar and your theme behind it. Google, Bing, DuckDuckGo and Brave Search only deliver the results, AI answers included, and one click runs the same search on another of them. Point at a result to peek at it or put it side by side, walk through them with J and K, open questions in place, or ask the assistant to go on from an answer. **Original** shows the engine's own page, and *Settings > Look* can make that the standard.
-- **Background on websites:** your theme can show behind every other site too. Glide looks at each page and leaves pictures, videos, coloured parts and writing apps alone, and keeps the words readable. Off until you turn it on in *Settings > Look*, where you also set opacity, blur and how much of the page it covers. You can switch it off for one site.
+- **Background on websites:** your theme can show behind every other site too. Glide looks at each page and leaves pictures, videos, coloured parts and apps like Google Docs alone, and keeps the words readable. In Word, Excel, PowerPoint and OneNote it shows around the page and faintly on the paper, with a switch of its own. Off until you turn it on in *Settings > Look*, where you also set opacity, blur and how much of the page it covers. You can switch it off for one site.
 - **Sleeping tabs:** tabs you haven't used for a while rest in the background and stay how you left them. Glide may close pages you haven't typed in when many are asleep.
 
 ## Google accounts
