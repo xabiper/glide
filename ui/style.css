@@ -99,7 +99,7 @@ body.fs #side header { padding-left: 10px; }
 /* Narrow sidebar: your spaces get a tray of their own, as wide as the buttons under it. */
 #side footer.two { flex-wrap: wrap; row-gap: 5px; justify-content: space-between; } #side footer.two > .ib { margin: 0 3px; }
 #side footer.two #space-dots { order: -1; flex: 0 0 100%; justify-content: flex-start; gap: 1px; padding: 3px; border-radius: 13px; background: var(--fill); overflow-x: auto; scrollbar-width: none; }
-#side footer.two #space-dots button { flex: 1 0 27px; width: auto; height: 29px; border-radius: 10px; } #side footer.two #space-dots .on { background: var(--card); box-shadow: 0 1px 3px oklch(0 0 0 / .13); }
+#side footer.two #space-dots button { flex: 1 0 27px; width: auto; height: 29px; border-radius: 10px; } #side footer.two #space-dots .on { background: light-dark(var(--card), oklch(.95 .02 var(--h) / .15)); box-shadow: 0 1px 3px oklch(0 0 0 / .13); }
 #space-dots button { height: 28px; min-width: 22px; flex: 0 1 28px; border-radius: 9px; display: grid; place-items: center; color: var(--ink3); transition: transform .4s var(--spring), color .2s, background .2s; }
 #space-dots svg { width: 15px; height: 15px; } #space-dots button:hover { color: var(--ink); transform: translateY(-2px); } #space-dots button.on { color: var(--accent); background: var(--fill); } #space-dots button.drop { background: var(--accent); color: var(--on-accent); transform: scale(1.25); }
 #grip { position: absolute; right: -3px; top: 0; bottom: 0; width: 7px; cursor: col-resize; }
