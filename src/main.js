@@ -263,10 +263,13 @@ function pageMenu(wc, p) {
 }
 
 /* ---------- windows ---------- */
-let privSeq = 0, quitting = false; app.on('before-quit', () => { quitting = true; });
+let privSeq = 0, quitting = false, returning = false; app.on('before-quit', () => { quitting = true; });
 // Going incognito leaves the normal window as it is, right behind. Once the last incognito window is gone it comes back to the front with all its tabs, or opens again if it was closed.
 const isPriv = w => [...shells.values()].some(s => s.isPrivate && s.win === w), leaveIncognito = () => { for (const s of [...shells.values()]) if (s.isPrivate && !s.win.isDestroyed()) s.win.close(); };
-function comeBack() {
+function comeBack() { // a moment later, so that it never opens anything while Glide or the computer is closing down
+  if (returning) return; returning = true; setTimeout(() => { returning = false; back(); }, 60);
+}
+function back() {
   if (quitting || [...shells.values()].some(s => s.isPrivate)) return; const m = mainShell(); if (!m) return void createWindow(); if (process.env.GLIDE_TEST) return m.win.showInactive();
   if (m.win.isMinimized()) m.win.restore(); m.win.show(); m.win.focus();
 }
@@ -306,6 +309,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   wc.on('will-navigate', e => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 
+  if (WIN) for (const n of ['query-session-end', 'session-end']) win.on(n, () => { quitting = true; }); // Windows is shutting down
   let t; const saveBounds = () => { if (isPrivate || test) return; clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isFullScreen()) writeJSON('window.json', { ...win.getNormalBounds(), max: win.isMaximized() }); }, 400); };
   win.on('resize', saveBounds); win.on('move', saveBounds);
   win.on('enter-full-screen', () => wc.send('ev', { type: 'fullscreen', on: true }));
@@ -549,4 +553,4 @@ app.whenReady().then(async () => {
 app.on('activate', () => { if (![...shells.values()].some(s => !s.isPrivate)) createWindow(); });
 // On a Mac Glide stays in the Dock with no windows, unless an update is waiting: then closing it is the moment to install.
 const downloading = () => [...downloads.values()].some(d => d.item);
-app.on('window-all-closed', () => { if (shells.size) return; if (!MAC || update.ready && !downloading()) app.quit(); });
+app.on('window-all-closed', () => { if (shells.size || returning && !quitting) return; if (!MAC || update.ready && !downloading()) app.quit(); });
