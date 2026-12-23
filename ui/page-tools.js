@@ -8,7 +8,7 @@ const PageTools = {
     box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border-radius:7px;border:2px solid #ff4d3d;background:rgba(255,77,61,.14);transition:all .16s cubic-bezier(.2,.9,.3,1);left:0;top:0;width:0;height:0;opacity:0';
     document.documentElement.append(box);
     let el = null;
-    const ok = e => e && e.nodeType === 1 && e !== document.body && e !== document.documentElement && e !== box;
+    const ok = e => e && e.nodeType === 1 && e !== document.body && e !== document.documentElement && e !== box && e.localName !== 'glide-page';
     const show = () => { if (!el) return; const r = el.getBoundingClientRect(); Object.assign(box.style, { left: r.left - 3 + 'px', top: r.top - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px', opacity: 1 }); };
     const move = e => { let t = document.elementFromPoint(e.clientX, e.clientY); while (ok(t) && t.parentElement && ok(t.parentElement) && t.getBoundingClientRect().height < 12) t = t.parentElement; if (ok(t) && t !== el) { el = t; show(); } };
     const stop = v => { for (const k of ['mousemove','click','mousedown','mouseup','pointerdown','pointerup','keydown','scroll']) removeEventListener(k, H[k], true); box.remove(); delete window.__glideZapStop; done(v); };

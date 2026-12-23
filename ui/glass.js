@@ -5,12 +5,13 @@ const Glass = (() => {
   const B = new Map(), CFG = { on: false, amount: 60, blur: 18, much: 'Medium', off: [] }, PANELS = { Little: 97, Medium: 80, 'A lot': 58 };
   const cfg = () => S.settings.bg = { ...CFG, ...S.settings.bg }, busy = document.createElement('canvas'), eye = busy.getContext('2d', { willReadFrequently: true }); busy.width = 14; busy.height = 9; let raf = 0;
   const FIND = { google: ['Google', q => 'https://www.google.com/search?q=' + q], duckduckgo: ['DuckDuckGo', q => 'https://duckduckgo.com/?q=' + q], bing: ['Bing', q => 'https://www.bing.com/search?q=' + q], brave: ['Brave', q => 'https://search.brave.com/search?q=' + q] };
-  const awake = b => b.t.view?.classList.contains('on') && !document.hidden && !document.body.classList.contains('over') && (document.hasFocus() || glide.test);
+  // a new size wipes the picture, so it always gets drawn for a moment after that, also while Glide is not the app in front or things are calm
+  const awake = b => b.t.view?.classList.contains('on') && !document.hidden && (b.due > performance.now() || !document.body.classList.contains('over') && (document.hasFocus() || glide.test));
 
   function make(t) {
     const b = { t, el: h('div.glassbg'), veil: h('div.glassveil'), w: null, name: '', at: 40, last: 0, seen: 0, slow: 0, need: 0 }; b.el.append(b.veil); t.view.prepend(b.el); B.set(t, b); b.see = new ResizeObserver(() => size(b)); b.see.observe(b.el); dress(b); return b;
   }
-  function size(b) { const r = b.el.getBoundingClientRect(); if (!b.w || r.width < 20) return; b.W = r.width; b.H = r.height; b.w.size(b.W, b.H, .55); } // it gets blurred anyway, so half the detail is plenty
+  function size(b) { const r = b.el.getBoundingClientRect(); if (!b.w || r.width < 20 || r.width === b.W && r.height === b.H) return; b.W = r.width; b.H = r.height; b.w.size(b.W, b.H, .55); b.due = performance.now() + 2500; b.seen = 0; kick(); } // it gets blurred anyway, so half the detail is plenty
   function dress(b) { // the theme of the space the page is in
     let n = worldOf(space(b.t.space) || space()); if (!WORLDS[n]?.make || World.tooSlow) n = 'currents'; if (n === b.name) return; b.name = n; b.w?.end?.(); b.cv?.remove(); b.w = b.cv = null; b.el.classList.toggle('plain', n === 'currents');
     if (WORLDS[n].make) try { b.cv = h('canvas'); b.w = WORLDS[n].make(b.cv); b.el.prepend(b.cv); b.W = 0; size(b); tint(b); if (b.W) for (let i = 0; i < (n === 'ink' ? 40 : 3); i++) b.w.frame(b.at += .016, .016); } catch (e) { console.error('glass', n, e.message); b.cv?.remove(); b.w = b.cv = null; b.el.classList.add('plain'); }
@@ -25,29 +26,43 @@ const Glass = (() => {
     for (; v < .96; v += .04) { let ok = 0; for (let k = 0; k < d.length; k += 4) { const x = bright(d[k] * (1 - v) + R * v, d[k + 1] * (1 - v) + G * v, d[k + 2] * (1 - v) + Z * v), c = (Math.max(x, text) + .05) / (Math.min(x, text) + .05); if (c >= want) ok++; } if (ok >= d.length / 4 * .97) break; }
     b.need = v; paint(b);
   }
-  const veil = i => i.mode === 'search' ? (skin().dark ? [22, 20, 28] : [247, 244, 247]) : i.base;
+  // the veil on search pages takes the theme's colour, so a photo behind it stays rosy, blue or green and never goes grey
+  const tinted = dark => { const s = skin(), k = (dark ? 'd' : 'l') + s.h + '/' + s.c; if (tinted.k !== k) { eye.fillStyle = dark ? `oklch(.2 ${.052 * s.c} ${s.h})` : `oklch(.965 ${.016 * s.c} ${s.h})`; eye.fillRect(0, 0, 1, 1); tinted.v = [...eye.getImageData(0, 0, 1, 1).data].slice(0, 3); tinted.k = k; } return tinted.v; };
+  const veil = i => i.mode === 'search' ? (skin().dark ? tinted(true) : tinted(false)) : i.base;
   function paint(b) { const c = cfg(), i = b.info; if (!i) return; const amount = i.mode === 'search' ? Math.max(c.amount, 40) : c.amount; b.shown = Math.max(1 - amount / 100, b.need); b.veil.style.background = `rgb(${veil(i).join(' ')})`; b.veil.style.opacity = b.shown.toFixed(3); b.el.style.setProperty('--gb', c.blur + 'px'); }
 
   function frame(now) {
-    raf = 0; let any = false; for (const b of B.values()) { if (!awake(b) || !b.w || !b.W || b.stuck) continue; any = true; if (now - b.last < 31) continue; const gap = now - b.last; b.last = now; if (!CALM || !b.seen) { const dt = Math.min(.05, gap / 1000 || .03); b.w.frame(b.at += dt, dt); } if (now - b.seen > 2500) { b.seen = now; guard(b); b.slow = gap > 90 && gap < 400 ? b.slow + 1 : 0; if (b.slow > 3 && !glide.test) b.stuck = true; } }
+    raf = 0; let any = false; for (const b of B.values()) { if (!awake(b) || !b.w || !b.W || b.stuck) continue; any = true; if (now - b.last < 31) continue; const gap = now - b.last; b.last = now; if (!CALM || !b.seen || b.due > now) { const dt = Math.min(.05, gap / 1000 || .03); b.w.frame(b.at += dt, dt); } if (now - b.seen > 2500) { b.seen = now; guard(b); b.slow = gap > 90 && gap < 400 ? b.slow + 1 : 0; if (b.slow > 3 && !glide.test) b.stuck = true; } }
     if (any) raf = requestAnimationFrame(frame);
   }
   const kick = () => { raf ||= requestAnimationFrame(frame); };
   document.addEventListener('visibilitychange', kick); addEventListener('focus', kick);
 
-  function drop(t) { const b = B.get(t); if (!b) return; B.delete(t); b.see.disconnect(); b.w?.end?.(); b.el.remove(); b.dock?.remove(); t.view?.classList.remove('glass'); }
+  function drop(t) { const b = B.get(t); if (!b) return; B.delete(t); b.see.disconnect(); b.w?.end?.(); b.el.remove(); b.dock?.remove(); b.palette?.remove(); t.view?.classList.remove('glass', 'found'); if (t.found) { t.found = null; if (t.el) paintTab(t); } }
   // The page says what it is: { mode, site, pale, base }, or nothing when it stays as it is.
-  function told(t, i) { t.glassAt = performance.now(); if (!i || !t.view || !['web', 'search'].includes(i.mode) || !Array.isArray(i.base) || !i.base.every(Number.isFinite)) return drop(t); const b = B.get(t) || make(t); b.info = { mode: i.mode, site: FIND[i.site] ? i.site : '', pale: !!i.pale, base: i.base.slice(0, 3).map(v => clamp(v, 0, 255)) }; dress(b); b.seen = 0; paint(b); guard(b); t.view.classList.add('glass'); dock(b); kick(); }
+  function told(t, i) { t.glassAt = performance.now(); if (!i || !t.view || !['web', 'search'].includes(i.mode) || !Array.isArray(i.base) || !i.base.every(Number.isFinite)) return drop(t); const b = B.get(t) || make(t); b.info = { mode: i.mode, site: FIND[i.site] ? i.site : '', pale: !!i.pale, own: !!i.own, base: i.base.slice(0, 3).map(v => clamp(v, 0, 255)) }; dress(b); b.seen = 0; b.cv ? paint(b) : guard(b); t.view.classList.add('glass'); t.view.classList.toggle('found', b.info.own); if (b.info.own) { t.found = { q: String(i.q || '').slice(0, 200) }; paintTab(t); const v = calc(t.found.q); if (v !== null) t.wv?.send('glass-sum', t.found.q, String(v)); } else if (t.found) { t.found = null; paintTab(t); } dock(b); kick(); }
   const left = t => { const at = performance.now(); setTimeout(() => { if (B.has(t) && !(t.glassAt > at - 500)) drop(t); }, 160); }; // went to another page that did not ask for it
 
   /* the same search somewhere else */
   function dock(b) {
-    b.dock?.remove(); b.dock = null; if (b.info.mode !== 'search') return; const q = () => { try { return new URL(b.t.url).searchParams.get('q') || ''; } catch { return ''; } };
+    b.dock?.remove(); b.dock = null; if (b.info.mode !== 'search' || b.info.own) return; const q = () => { try { return new URL(b.t.url).searchParams.get('q') || ''; } catch { return ''; } };
     b.dock = h('div.finders', { role: 'group', 'aria-label': 'Search with' }, Object.entries(FIND).map(([k, [n, f]]) => h('button.' + k + (k === b.info.site ? '.on' : ''), { 'data-tip': k === b.info.site ? n : 'Same search on ' + n, 'aria-label': n, onclick: () => { if (k !== b.info.site && q()) navigate(b.t, f(encodeURIComponent(q()))); } }, n.slice(0, 2))), h('hr'), h('button', { 'data-tip': 'Change the background', 'aria-label': 'Background', onclick: e => pop(e.currentTarget, controls(b.t)) }, icon('palette').firstChild)); b.t.view.append(b.dock);
+  }
+
+  // Glide's mark, for the tab of a search page. The same field of strokes as in src/results.js and the app icon.
+  function mark() {
+    const N = 'http://www.w3.org/2000/svg', el = (n, a) => { const e = document.createElementNS(N, n); for (const k in a) e.setAttribute(k, a[k]); return e; }, s = el('svg', { viewBox: '0 0 100 100', class: 'gmark', 'aria-hidden': 'true' }); s.append(el('rect', { width: 100, height: 100, rx: 27 }));
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const x = 25 + c * 25, y = 25 + r * 25, a = Math.atan2(y - 47, x - 53) + 1.25, w = 8.5; s.append(el('line', { x1: x - Math.cos(a) * w, x2: x + Math.cos(a) * w, y1: y - Math.sin(a) * w, y2: y + Math.sin(a) * w })); } return s;
   }
 
   function message(t, e) {
     const b = B.get(t), [a, c] = e.args, k = e.channel; if (k === 'glass') return told(t, a); if (!b) return; if (k === 'glass-open') { if (!/^https?:\/\//i.test(c)) return; if (a === 'peek') openPeek(c); else if (a === 'here') navigate(t, c); else { const n = openTab(c, { how: a === 'split' ? 'quiet' : 'background', after: t }); if (a === 'split') splitWith(n); } return; }
+    // from Glide's search page (src/results.js), after a real click or key
+    if (b.info?.own && k.startsWith('glass-') && t === active()) {
+      if (k === 'glass-suggest') { const v = String(a).slice(0, 200); return void suggest(v).then(l => t.wv?.send('glass-suggest', c, l), () => {}); } if (k === 'glass-copy') return void glide.copy(String(a).slice(0, 200)); if (k === 'glass-home') return goHome();
+      if (k === 'glass-engine') { if (FIND[a] && c) navigate(t, FIND[a][1](encodeURIComponent(String(c).slice(0, 1500)))); return; } if (k === 'glass-ask') { const v = String(a).slice(0, 1500), about = c ? `\n\n(I was reading this answer on a search page: ${String(c).slice(0, 1800)})` : ''; if (v && !PRIVATE) Assist.ask(v + about); return; }
+      if (k === 'glass-palette') { const r = b.el.getBoundingClientRect(), p = h('i', { style: { position: 'absolute', left: clamp(a, 0, 1) * r.width - 34 + 'px', top: clamp(c, 0, 1) * r.height - 4 + 'px', width: '1px', height: '1px' } }); b.palette?.remove(); b.palette = p; t.view.append(p); return pop(p, controls(t)); }
+    }
     if (k === 'glass-scroll') { const up = b.sy !== undefined && a < b.sy || a < 80; b.sy = a; b.dock?.classList.toggle('low', !up); return; } if (!Number.isFinite(a) || !Number.isFinite(c) || !b.w || CALM) return; const x = a * b.W, y = c * b.H;
     if (k === 'glass-move') { if (a < 0) { b.px = null; b.w.leave(); return; } b.w.move(x, y, b.px == null ? 0 : x - b.px, b.px == null ? 0 : y - b.py); b.px = x; b.py = y; } else if (k === 'glass-tap') b.w.tap(x, y);
   }
@@ -64,5 +79,5 @@ const Glass = (() => {
     const c = cfg(), web = t && B.get(t)?.info.mode !== 'search' && /^https?:/.test(t.url || ''), sw = (on, name, f) => h('button.sw' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': on, 'aria-label': name, onclick: e => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); f(v); Sound.ui(v ? 'on' : 'off'); } });
     return h('div.bgset', {}, h('div.line', {}, h('span', {}, 'Background on websites'), sw(c.on, 'Background on websites', switchTo)), web && h('div.line', {}, h('span', {}, 'On ' + hostHere(t)), sw(!offHere(t), 'On this site', v => setOff(t, !v))), h('div.line', {}, h('span', {}, 'Opacity'), slider('Opacity', 'amount', 5, 90)), h('div.line', {}, h('span', {}, 'Blur'), slider('Blur', 'blur', 0, 50)), h('div.line.tall', {}, h('span', {}, 'How much of the page'), seg(Object.keys(PANELS), c.much, n => { cfg().much = n; push(); save(); })));
   }
-  return { told, left, message, drop, push, skin, cfg, controls, switchTo, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };
+  return { told, left, message, drop, push, skin, cfg, mark, controls, all: B, switchTo, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };
 })();

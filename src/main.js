@@ -90,7 +90,7 @@ function permKey(origin, permission, details) {
 function prepareSession(partition, isPrivate) {
   const ses = session.fromPartition(partition);
   if (prepared.has(partition)) return ses;
-  prepared.add(partition);
+  prepared.add(partition); ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'results.js') }); // Glide's search page, ready before guest.js needs it
 
   ses.webRequest.onBeforeRequest((d, cb) => {
     if (d.resourceType === 'mainFrame' || !isWeb(d.url) && !/^wss?:/.test(d.url)) return cb({});
@@ -323,7 +323,7 @@ handle('settings', (s, v) => {
 });
 // The theme showing through pages: which pages, and how. Pages ask as they start, so there is no flash of the old look.
 const glassInfo = (wc, url) => {
-  const s = shellFor(wc.id), k = s?.skin; if (!k) return null; const site = siteOf(url); if (site) return settings.look === 'Glide' ? { mode: 'search', site, dark: k.dark, h: k.h, c: k.c, calm: k.calm } : null;
+  const s = shellFor(wc.id), k = s?.skin; if (!k) return null; const site = siteOf(url); if (site) return settings.look === 'Glide' ? { mode: 'search', site, dark: k.dark, h: k.h, c: k.c, calm: k.calm, ask: !s.isPrivate } : null;
   if (!k.bg) return null; let u; try { u = new URL(url); } catch { return null; } return !/^https?:$/.test(u.protocol) || WORK.test(u.hostname) || signIn(url) || k.off.includes(u.host) ? null : { mode: 'web', panels: k.panels, calm: k.calm };
 };
 const glassAll = s => { for (const [id, sid] of guests) if (!s || sid === s.win.webContents.id) webContents.fromId(id)?.send('glass'); };

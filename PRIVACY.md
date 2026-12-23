@@ -17,7 +17,7 @@ Private windows don't save history, and their cookies are removed when you close
 | When | What is sent | To | How to turn it off |
 | --- | --- | --- | --- |
 | You open a website | What any browser sends | That website | |
-| You type in the address bar (not in private windows) | The words you type, to get search suggestions | DuckDuckGo, even if you search with another engine | Settings > Search suggestions |
+| You type in the address bar or in the bar on Glide's search page (not in private windows) | The words you type, to get search suggestions | DuckDuckGo, even if you search with another engine | Settings > Search suggestions |
 | You open a new tab | Requests for the small icons of your bookmarks and your Google picture | The websites they belong to | Remove the bookmark or account |
 | A video or song plays in another tab | A request for its cover picture | The website it comes from | |
 | Glide starts, then every 30 minutes | A request for the newest version number, and the download if there is one | GitHub | |

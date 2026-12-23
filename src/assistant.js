@@ -5,7 +5,7 @@ const { app, Notification, shell } = require('electron');
 const { spawn, execFile } = require('child_process');
 const crypto = require('crypto'), fs = require('fs'), http = require('http'), os = require('os'), path = require('path');
 const rules = require('./assist-rules'), PAGE = require('./assist-page');
-const WIN = process.platform === 'win32', HOME = os.homedir(), DIR = path.join(app.getPath('userData'), 'assistant'), WORLD = 7321;
+const WIN = process.platform === 'win32', HOME = os.homedir(), DIR = path.join(app.getPath('userData'), 'assistant'), WORLD = 999; // the world of Glide's own page script, so it can read Glide's search page too
 const F = n => path.join(DIR, n), wait = ms => new Promise(r => setTimeout(r, ms));
 const readJSON = (n, d) => { try { return JSON.parse(fs.readFileSync(F(n), 'utf8')); } catch { return d; } };
 const writeJSON = (n, v) => { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(F(n + '.tmp'), JSON.stringify(v), { mode: 0o600 }); fs.renameSync(F(n + '.tmp'), F(n)); };

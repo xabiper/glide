@@ -51,9 +51,9 @@ function makeTab(o = {}) {
 }
 function paintTab(t) {
   const st = isStart(t);
-  t.tEl.textContent = st ? 'New Tab' : t.title || pretty(t.url);
-  const key = st ? '#' : t.icon + '|' + hostOf(t.url);
-  if (t.favKey !== key) { t.favKey = key; const f = st ? h('span.fav', {}, icon('sparkles')) : fav(t.icon, hostOf(t.url)); t.favEl.replaceWith(f); t.favEl = f; if (booted) anim(f, [{ scale: .3 }, { scale: 1 }], 420, SPRING); }
+  t.tEl.textContent = st ? 'New Tab' : t.found?.q || t.title || pretty(t.url);
+  const key = st ? '#' : t.found ? 'glide' : t.icon + '|' + hostOf(t.url);
+  if (t.favKey !== key) { t.favKey = key; const f = st ? h('span.fav', {}, icon('sparkles')) : t.found ? h('span.fav', {}, Glass.mark()) : fav(t.icon, hostOf(t.url)); t.favEl.replaceWith(f); t.favEl = f; if (booted) anim(f, [{ scale: .3 }, { scale: 1 }], 420, SPRING); }
   t.el.classList.toggle('loading', !!t.loading && !st); t.el.classList.toggle('asleep', (!t.wv || !!t.nap) && !st);
   t.el.classList.toggle('audio', !!t.playing || !!t.muted); setIcon2(t.auEl, t.muted ? 'volume-x' : 'volume-2');
 }
