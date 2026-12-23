@@ -11,7 +11,7 @@ if (process.env.GLIDE_DATA) app.setPath('userData', process.env.GLIDE_DATA);
 app.setName('Glide');
 if (WIN) app.setAppUserModelId('local.glide.browser');
 if (process.env.GLIDE_TEST && !app.isPackaged) process.on('uncaughtException', e => { console.log('THREW', e.stack); process.exit(1); });
-if (process.env.GLIDE_TEST && !process.env.GLIDE_HEAR) app.commandLine.appendSwitch('mute-audio'); // tests stay silent
+if (process.env.GLIDE_TEST && !process.env.GLIDE_HEAR) for (const k of ['mute-audio', 'disable-audio-output']) app.commandLine.appendSwitch(k); // tests stay silent, and don't need speakers that are awake
 if (process.env.GLIDE_TEST && WIN) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // test windows cover each other, and Windows would stop drawing the lower one
 if (process.env.GLIDE_TEST && !WIN) app.commandLine.appendSwitch('disable-backgrounding-occluded-windows'); // the same on a Mac, where a covered window stops drawing
 if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-mock-keychain'); // tests never open somebody's real keychain
@@ -189,7 +189,7 @@ function keySounds(wc, find) {
 }
 
 function wirePage(wc, shellId) {
-  if (!shells.get(shellId)?.isPrivate) accounts.watch(wc, a => tell(wc.id, { type: 'account', ...a }));
+  const songs = music.isPlayer(wc); if (!songs && !shells.get(shellId)?.isPrivate) accounts.watch(wc, a => tell(wc.id, { type: 'account', ...a }));
   // What the page's own scripts see. Changing it while something loads makes Chromium load the page before it again, which threw away the step from Google's
   // account picker back to the site. So it waits for a quiet moment. The requests themselves always say the right thing, see onBeforeSendHeaders.
   const honest = () => { if (wc.isDestroyed() || wc.isLoading()) return; const on = signIn(wc.getURL()); if (on !== !!wc.honestUA) { wc.honestUA = on; wc.setUserAgent(on ? HONEST_UA : app.userAgentFallback); } };
@@ -208,7 +208,7 @@ function wirePage(wc, shellId) {
   let ms = 0; const office = () => { clearTimeout(ms); ms = setTimeout(() => { officeAll(wc); setTimeout(() => officeAll(wc), 2500); }, 200); }; wc.on('did-frame-navigate', (_e, _u, _c, _s, main) => { if (!main) office(); }); wc.on('did-frame-finish-load', (_e, main) => { if (!main) office(); });
   wc.on('dom-ready', () => {
     const url = wc.getURL();
-    if (!isWeb(url) || !adblockOn(url)) return;
+    if (songs || !isWeb(url) || !adblockOn(url)) return;
     try {
       const r = Request.fromRawDetails({ url, type: 'mainFrame' });
       const { styles } = engine.getCosmeticsFilters({ url, hostname: r.hostname, domain: r.domain || '' });
@@ -298,14 +298,21 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   if (b.max && !test) win.maximize();
   win.once('ready-to-show', () => { if (test) return win.showInactive(); win.show(); if (updated) { app.focus({ steal: true }); win.moveTop(); win.focus(); } }); // macOS opens an updated app behind the others otherwise
 
+  const kinds = []; // music pages come in two kinds, a song's tab or the little player; they attach in the order they were asked for
   wc.on('will-attach-webview', (e, prefs, params) => {
-    if (params.partition === music.partition(isPrivate)) { if (!music.attach(prefs, params, isPrivate)) e.preventDefault(); return; } // the music player, see music.js
+    const song = params.partition === music.partition(isPrivate) && music.isWatch(params.src); if (song) music.sessionFor(isPrivate);
+    if (params.partition === music.partition(isPrivate) && !song) { if (!music.attach(prefs, params, isPrivate)) e.preventDefault(); else kinds.push(false); return; } // the music player, see music.js
     // Pages never get Node, our preload bridge, or a session we did not choose.
     for (const k of Object.keys(prefs)) if (/^node/i.test(k)) delete prefs[k];
     Object.assign(prefs, { preload: path.join(__dirname, 'guest.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, plugins: true });
-    if (params.partition !== partition || !(isWeb(params.src) || params.src === 'about:blank')) e.preventDefault();
+    if (song) kinds.push(true), Object.assign(prefs, { autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false });
+    else if (params.partition !== partition || !(isWeb(params.src) || params.src === 'about:blank')) e.preventDefault();
   });
-  wc.on('did-attach-webview', (_e, guest) => music.isPlayer(guest) ? music.wire(guest, url => wc.send('ev', { type: 'open', url, how: 'foreground' })) : wirePage(guest, wid));
+  wc.on('did-attach-webview', (_e, guest) => {
+    if (!music.isPlayer(guest)) return wirePage(guest, wid);
+    if (!kinds.shift()) return music.wire(guest, url => wc.send('ev', { type: 'open', url, how: 'foreground' }));
+    wirePage(guest, wid); music.follow(guest, m => { if (!win.isDestroyed()) wc.send('ev', m); });
+  });
   wc.on('will-navigate', e => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 

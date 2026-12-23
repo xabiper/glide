@@ -13,7 +13,7 @@ module.exports = async ({ app, win, shells, js, shot, ok, wait, U }) => {
     if (/\/stream$/.test(u.pathname)) { const b = wav(40); r.setHeader('content-type', 'audio/wav'); r.setHeader('content-length', b.length); return r.end(b); } r.end(JSON.stringify({ results: [], data: [], feed: { results: [] } })); });
   await new Promise(f => srv.listen(0, '127.0.0.1', f)); const B = 'http://127.0.0.1:' + srv.address().port; Object.assign(require('../src/music').HOSTS, { apple: B, charts: B, audius: B, results: B + '/results', player: B + '/iframe_api', frames: B });
   const until = async (c, ms = 9000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(c).catch(() => 0)) return true; await wait(80); } return false; }, seen = () => js(`(()=>{const m=$('#mini'),r=m.getBoundingClientRect(),f=$('#side footer').getBoundingClientRect();return m.classList.contains('on')&&r.height>=40&&r.height<48&&r.bottom<=f.top+1&&m.scrollWidth<=m.clientWidth+1})()`);
-  await js(`(S.settings.intro=false,S.settings.theme='light',pushSettings(),openTab('${U}/one'),1)`); await wait(1200);
+  await js(`(S.settings.intro=false,S.settings.songBox=true,S.settings.theme='light',pushSettings(),openTab('${U}/one'),1)`); await wait(1200);
 
   ok('always there, small, above the spaces', await seen()); ok('nothing played yet: it says so', await js(`$('#mini').innerText.trim()==='Play music'&&!$('#mini .mini > .ib').offsetWidth`)); await shot('nothing-yet');
   await js(`$('#mini .op').click()`); ok('and opens Music', await until(`Music.is(active())&&$('#music').classList.contains('on')`));
