@@ -270,6 +270,44 @@
     return { ...B.api, frame(t, dt) { B.step(t, dt); if (Math.abs(last - B.hue) > .5) fill(); const tilt = [0, 1. + (B.y - .5) * -.5 + (B.x - .5) * .16 + Math.sin(t * .06) * .04], mid = [B.asp * .15 + (B.x - .5) * .04, .03]; const w = Math.ceil(cv.width / 2), h = Math.ceil(cv.height / 2); if (soft?.w !== w || soft.h !== h) { soft?.free(); soft = G.tex(w, h, { half: true }); drawn = -9; } const { gl } = G, pts = (w, h) => ({ tilt, mid, t, asp: B.asp, wt: t - tapAt, dpr: h / B.H, res: [w, h] }); if (t - drawn > .028) { drawn = t; haze.use({ ...B.u(), tilt, mid }); G.full(soft); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); dot.use(pts(w, h)); spr.draw(D.subarray(8 * (N - DUST)), DUST); gl.disable(gl.BLEND); } back.use({ ...B.u(), haze: soft.tex }); G.full(null); B.sprites(dot, spr, D, N - DUST, ADD, pts(cv.width, cv.height)); } };
   } };
 
+  /* ---------- incognito: a black hole. The way light bends around it is worked out for real, once per window size, and kept as a map; the hot gas, the stars and everything that falls in are live ---------- */
+  WORLDS.void = { label: 'Black hole', h: 280, make(cv) {
+    const B = base(cv, 1), { G, gl } = B, IN = 2.6, OUT = 11.5, TILT = .135, CAM = 21, HOT = 6; let maps = null, turn = 0, ox = 0, oy = 0, next = 5, gulp = -99, comet = null, later = 7, t0 = -1, stale = 0;
+    // Follows one ray of light back from the eye. want 0: where it first meets the disc, 1: where it meets it again after going round, 2: where it leaves to, or that it never does.
+    const trace = G.prog(`uniform vec2 res,mid; uniform float asp,want,cam,tilt,zoom,rin,rout;
+      void main(){ vec2 p=(vec2((uv.x-.5)*asp,uv.y-.5)*1.12-mid)*zoom; float s=sin(tilt),k=cos(tilt); vec3 x=vec3(0.,s,-k)*cam,f=vec3(0.,-s,k),r=vec3(1,0,0),u=vec3(0.,k,s),v=normalize(f*2.1+r*p.x+u*p.y); vec3 L=cross(x,v); float h2=dot(L,L),seen=0.; o=vec4(0.);
+        for(int i=0;i<260;i++){ float R=length(x); if(R<1.02){ if(want>1.5) o=vec4(0.,0.,0.,1.); return; } if(R>cam*1.25&&dot(x,v)>0.) break; float d=clamp(R*.055,.02,.6)*(R<2.6?.55:1.); vec3 a=-1.5*h2*x/pow(R,5.),v2=v+a*d*.5,n=x+v2*d; v=v2+(-1.5*h2*n/pow(length(n),5.))*d*.5;
+          if(x.y*n.y<0.){ vec3 q=mix(x,n,x.y/(x.y-n.y)); float D=length(q); if(D>rin&&D<rout){ if(want<.5?seen<.5:want<1.5&&seen>.5){ float w=sqrt(.5/(D-1.)),g=sqrt(1.-1./D)*sqrt(max(.02,1.-w*w))/(1.-w*dot(normalize(vec3(-q.z,0.,q.x)),-normalize(v))); o=vec4(q.x,q.z,g,1.); return; } } seen+=1.; } x=n; }
+        if(want>1.5) o=vec4(normalize(v),0.); }`);
+    const draw = G.prog(`${HEAD} uniform sampler2D one,two,sky; uniform vec2 off; uniform vec4 hot[${HOT}]; uniform float turn,pull,flash; uniform vec4 fly; uniform vec3 way;
+      vec3 star(vec3 d,float n,float f){ vec3 a=abs(d); float k=a.x>a.y&&a.x>a.z?0.:a.y>a.z?1.:2.; vec2 q=k<.5?d.yz/a.x:k<1.5?d.zx/a.y:d.xy/a.z; q=q*n+(k+3.*step(0.,k<.5?d.x:k<1.5?d.y:d.z))*37.; vec2 i=floor(q),r=h22(i+f); float e=h21(i+f*3.+.5); if(e<.62) return vec3(0.); float z=.02+.085*pow(h21(i+9.),9.),w=max(fwidth(q.x)+fwidth(q.y),.001)*.6; w=min(w,.3); float l=length(fract(q)-.2-.6*r); return (1.-smoothstep(z*.3,z+w,l))*(.35+.65*e)*min(1.,z/w*1.5)*(.8+.2*sin(t*(.6+r.x*2.)+r.y*40.))*mix(vec3(.74,.82,1.),vec3(1.,.84,.7),r.x*r.x); }
+      vec4 gas(vec4 h){ float D=length(h.xy); if(h.a<.5||D<.1) return vec4(0.); float w=2.1/pow(D,1.5),T=26.,s=0.; vec2 e=h.xy/D;
+        for(int j=0;j<2;j++){ float f=fract(t/T+float(j)*.5),a=w*(f-.5)*T+float(j)*2.4+floor(t/T+float(j)*.5)*1.7,c=cos(a),z=sin(a); vec2 q=mat2(c,-z,z,c)*h.xy; s+=(1.-abs(2.*f-1.))*fbm(q*.95+float(j)*17.); }
+        float ring=vn(vec2(D*5.2+s*1.5,3.))*.6+vn(vec2(D*14.+s*3.,8.))*.4,b=pow(clamp(s*1.35-.12,0.,1.),1.7)*(.4+1.05*ring),u=clamp((D-${IN.toFixed(1)})/${(OUT - IN).toFixed(1)},0.,1.),edge=smoothstep(0.,.05,u)*pow(1.-u,1.35); float x=0.;
+        for(int j=0;j<${HOT};j++){ if(hot[j].w<=0.) continue; float dr=D-hot[j].x,bh=dot(e,vec2(cos(hot[j].y),sin(hot[j].y))),si=e.x*sin(hot[j].y)-e.y*cos(hot[j].y),ang=atan(si,bh); ang=ang<-.25?ang+6.2832:ang; x+=hot[j].w*exp(-dr*dr*(5.5+hot[j].z*2.))*(ang<0.?exp(-ang*ang*90.):exp(-ang*1.5)); x+=hot[j].w*1.6*exp(-dr*dr*26.)*exp(-ang*ang*70.); }
+        float g=h.z,li=(b*2.1/(.35+u*2.6)+x*2.6+.05)*edge*pow(g,2.1)*(1.+flash*.7*exp(-u*7.)); float T2=clamp(1.02-u*1.25+(g-1.)*.75+x*.4,0.,1.3);
+        vec3 c=mix(vec3(.42,.17,.3),vec3(.96,.5,.27),smoothstep(0.,.55,T2)); c=mix(c,vec3(1.,.88,.74),smoothstep(.45,1.05,T2)); c=mix(c,vec3(.86,.9,1.),smoothstep(1.,1.35,T2)*.7); return vec4(c*li,clamp((b*1.5+x+.12)*edge*1.5,0.,.96)); }
+      void main(){ vec2 P=vec2((uv.x-.5)*asp,uv.y-.5),M=vec2((m.x-.5)*asp,m.y-.5),d=P-M; float l2=dot(d,d),near=pull*exp(-l2*34.); vec2 Q=P-d*near*.0032/(l2+.0028)+off; vec2 q=vec2(Q.x/asp,Q.y)/1.12+.5;
+        vec4 a=textureLod(one,q,0.),b=textureLod(two,q,0.),k=textureLod(sky,q,0.); if(a.a>.01) a.xyz/=a.a; if(b.a>.01) b.xyz/=b.a; float ca=smoothstep(.3,.8,a.a),cb=smoothstep(.3,.8,b.a),open=1.-smoothstep(.2,.8,k.a); vec3 c=vec3(0.);
+        if(open>0.){ vec3 s=normalize(k.xyz+1e-5),D=s-fly.xyz; float al=-dot(D,way),A=turn,cc=cos(A),ss=sin(A); s.xz=mat2(cc,ss,-ss,cc)*s.xz; s.yz=mat2(.92,-.39,.39,.92)*s.yz; float n1=fbm(s.xy*2.3+s.z*1.7+4.),n2=fbm(s.yz*3.1+n1*1.4+11.); c=vec3(.0105,.0095,.0165)+mix(vec3(.12,.075,.2),vec3(.22,.09,.13),n2)*pow(max(0.,n1-.34),1.7)*1.05; c+=star(s,30.,1.)*1.05+star(s,74.,5.)*.7; if(fly.w>0.){ float ac=length(D+way*al)/(.0032+max(0.,al)*.055),tl=al<0.?exp(-al*al*90000.):exp(-al*7.5); float hd=length(D)/.0052; c+=fly.w*(tl*smoothstep(-.002,.02,al)*exp(-ac*ac)*mix(vec3(.95,.95,.92),vec3(.42,.6,1.),smoothstep(0.,.1,al))*.6+vec3(1.,.96,.9)*(2.4*exp(-hd*hd)+.35*exp(-hd*.62))); } c*=open; }
+        if(cb>0.){ vec4 e=gas(b); c=mix(c,e.rgb*.85,cb*e.a)+e.rgb*.25*cb*(1.-e.a); } if(ca>0.){ vec4 e=gas(a); c=mix(c,e.rgb,ca*e.a)+e.rgb*.35*ca*(1.-e.a); }
+        float lum=dot(c,vec3(.3,.5,.2)); c*=1.05*(1.+lum*.1)/(1.+lum*.95); float v=length(vec2((uv.x-.5)*1.25,uv.y-.5)); c*=1.-.42*smoothstep(.38,.9,v); c*=1.-.45*smoothstep(.66,.34,uv.x)*smoothstep(1.,.8,uv.y); o=vec4(pow(c,vec3(.94))${DITHER},1); }`);
+    const hot = new Float32Array(HOT * 4), feed = (r, a, big) => { let i = 0; for (let j = 0; j < HOT; j++) { if (hot[j * 4 + 3] <= 0) { i = j; break; } if (hot[j * 4] < hot[i * 4]) i = j; } hot.set([r, a, R() * 2, big], i * 4); };
+    const wide = () => Math.max(0, Math.min(1, (B.asp - .95) / .45)), mix = (a, b, k) => a + (b - a) * k, mid = () => [B.asp * mix(.27, .2, wide()), mix(.37, .13, wide())], zoom = () => mix(3.3, 1.75, wide());
+    B.sized = () => { stale = performance.now(); }; // while a window is being resized the old map is stretched; the new one is worked out when it holds still
+    B.tapped = (x, y) => { const c = mid(), px = ((x / B.W - .5) * B.asp - c[0]), py = (.5 - y / B.H) - c[1]; feed(OUT - .8, Math.atan2(py / .3, px), 1.5); };
+    const api = { ...B.api, skip(s) { turn += s * .012; later -= s; next -= s; }, about: () => ({ hot: [...hot], ready: !!maps, comet: comet?.k ?? null }), where: () => null, frame(t, dt) {
+      B.step(t, dt); if (t0 < 0) { t0 = t; next += t; later += t; } if (!maps || stale && performance.now() - stale > 160) { stale = 0; for (const x of maps || []) x.free(); maps = [0, 1, 2].map(want => { const x = G.tex(cv.width, cv.height, { half: true }); trace.use({ res: [cv.width, cv.height], mid: mid(), asp: B.asp, want, cam: CAM, tilt: TILT, zoom: zoom(), rin: IN, rout: OUT }); G.full(x); return x; }); }
+      if (t > next) { next = t + 5 + R() * 6; feed(OUT - .6 - R() * 2, R() * 6.283, .55 + R() * .5); }
+      for (let j = 0; j < HOT; j++) { const o = j * 4; if (hot[o + 3] <= 0) continue; const r = hot[o]; hot[o + 1] += dt * 2.1 / r ** 1.5 * 1.9; hot[o] -= dt * (.16 + 1.5 / (r * r)); if (r < IN + .15) { if (hot[o + 3] > .3) gulp = t; hot[o + 3] = 0; } }
+      // now and then a comet goes by behind it, and the hole bends its light into arcs
+      if (!comet && t > later) comet = { k: 0, y: (R() - .5) * .16, d: R() < .5 ? 1 : -1, s: (R() - .5) * .5 }; let fly = [0, 0, 1, 0], way = [1, 0, 0];
+      if (comet) { comet.k += dt / 11; const s = Math.sin(TILT), c = Math.cos(TILT), at = k => { const x = comet.d * (k * 2 - 1) * .95, y = comet.y + comet.s * (k - .5), v = [x, -s + y * c, c + y * s], n = Math.hypot(...v); return v.map(q => q / n); }, a = at(comet.k), b = at(comet.k + .01), n = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); fly = [...a, Math.min(1, comet.k * 8, (1 - comet.k) * 8)]; way = b.map((q, i) => (q - a[i]) / n); if (comet.k > 1) { comet = null; later = t + 14 + R() * 16; } }
+      turn += dt * .012; ox += ((B.x - .5) * .02 - ox) * Math.min(1, dt * 2); oy += ((B.y - .5) * .016 - oy) * Math.min(1, dt * 2); B.pull = (B.pull || 0) + ((B.on ? 1 : 0) - (B.pull || 0)) * Math.min(1, dt * 3);
+      draw.use({ ...B.u(), one: maps[0].tex, two: maps[1].tex, sky: maps[2].tex, off: [ox, oy], hot, fly, way, turn: turn + (B.x - .5) * .05, pull: B.pull, flash: Math.exp(-(t - gulp) * 1.6) }); G.full(null); } };
+    return api;
+  } };
+
   /* ---------- cherry trees in full bloom: real photographs (CC0, see ui/media/CREDITS.txt), brought to life ---------- */
   const bloom = kind => cv => {
     const B = base(cv, 1), { G, gl } = B, P = {}, day = kind === 'day' ? 1 : 0; let lit = -1, shown = 0, shake = 0, gx = 0, gy = 0;
@@ -310,5 +348,5 @@
   };
   WORLDS.blossom = { label: 'Blossom', h: 2, make: bloom('night') };
   WORLDS.whiteblossom = { label: 'White blossom', h: 12, make: bloom('day') };
-  WORLDS.names.push('snow', 'aurora', 'ocean', 'fireflies', 'galaxy', 'blossom', 'whiteblossom');
+  WORLDS.names.push('snow', 'aurora', 'ocean', 'fireflies', 'galaxy', 'blossom', 'whiteblossom'); WORLDS.secret = 'void'; // only in incognito
 })();

@@ -55,7 +55,7 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 ## Focus, Snip and sounds
 
 - **Focus** (⇧⌘F, or `/focus 25 math homework`): a timer in the sidebar. It can cover the sites that pull you away until you're done, and you choose which ones.
-- **Incognito** (⇧⌘N, the button on a new tab, or `/incognito`): a window that is always dark, websites included, and forgets its history, searches and cookies when you close it. Right-click a link to open it there.
+- **Incognito** (⇧⌘N, the button on a new tab, or `/incognito`): a window that is always dark, websites included, with a black hole behind it that bends the light of everything that passes, and forgets its history, searches and cookies when you close it. Right-click a link to open it there.
 - **Snip** (⌥⌘S): cut out part of a page, then draw, highlight or blur something out. Copy it, save it or give it to the assistant.
 - **Sounds:** closing a tab makes a sound, and typing can sound like a real keyboard: old school, creamy, thocky, clicky, tactile or smooth, with its own sound for every key. Or a typewriter, or bubbles. Nearly all of them are [real recordings](ui/media/CREDITS.txt). Choose in *Settings > Sound*. Keyboard sounds are off until you pick one.
 - **Search pages:** Glide has its own search page, with its own bar and your theme behind it. Google, Bing, DuckDuckGo and Brave Search only deliver the results, AI answers included, and one click runs the same search on another of them. Point at a result to peek at it or put it side by side, walk through them with J and K, open questions in place, or ask the assistant to go on from an answer. **Original** shows the engine's own page, and *Settings > Look* can make that the standard.

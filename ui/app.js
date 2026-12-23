@@ -34,7 +34,7 @@ const run = (t, code, gesture = false) => live(t) ? t.wv.executeJavaScript(code,
 
 /* where the pointer last was, for effects that start under it */
 let PX = null, PY = null; addEventListener('pointermove', e => { PX = e.clientX; PY = e.clientY; }, true); addEventListener('pointerdown', e => { PX = e.clientX; PY = e.clientY; }, true);
-const worldOf = s => s.world || (PRIVATE ? 'currents' : WORLDS.names[Math.max(0, S.spaces.indexOf(s)) % WORLDS.names.length]);
+const worldOf = s => s.world || (PRIVATE ? 'void' : WORLDS.names[Math.max(0, S.spaces.indexOf(s)) % WORLDS.names.length]);
 const paintWorld = () => $('#world-b').replaceChildren(icon('palette'), WORLDS[worldOf(space())].label);
 const pickWorld = (s, n) => { World.tooSlow = false; s.world = n; if (WORLDS[n].h !== undefined) s.h = WORLDS[n].h; if (s.id === S.cur) hue(); paintDots(); save(); }; // the new themes bring their own colour; it can still be changed after
 const worldPicks = s => h('div.worlds', {}, WORLDS.names.map(n => h('button', { className: n === worldOf(s) ? 'on' : '', onclick: e => { pickWorld(s, n); $$('.worlds .on').forEach(x => x.classList.remove('on')); e.currentTarget.classList.add('on'); } }, h('span.w-' + n), WORLDS[n].label)));
