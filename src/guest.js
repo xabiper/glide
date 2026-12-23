@@ -141,6 +141,17 @@ window.addEventListener('wheel', e => {
     const x0 = Math.max(0, r.left), x1 = Math.min(innerWidth, r.right), y0 = Math.max(0, r.top), y1 = Math.min(innerHeight, r.bottom); if (x1 - x0 < 4 || y1 - y0 < 4) return true;
     for (const x of [.15, .5, .85]) for (const y of [.1, .35, .6, .85]) { const l = pile(x0 + (x1 - x0) * x, y0 + (y1 - y0) * y), i = l.indexOf(e); if (i < 0) continue; for (const k of l.slice(i + 1)) { if (rootish(k)) break; if (k.contains(e) || e.contains(k)) continue; let p = e; while (p && p !== k) p = up(p); if (p === k) continue; if (/^(IMG|VIDEO|CANVAS|IFRAME|PICTURE)$/.test(k.tagName) || solid.has(k) || worded(k)) return true; } } return false;
   }
+  // White that belongs to the content: the page of a book, a slide, a worksheet, a drawing board. It has the ground's colour, but it is a sheet of its own:
+  // shaped like one, lying on something, or with things placed on it by hand. One hint is not enough, two are.
+  const SHEET = /(^|[^a-z])(pages?|book|flip-?book|leaf|sheet|paper|slides?|canvas|art-?board|cover|spread|comic|worksheet|flash-?card|stage|whiteboard|poster|certificate)([^a-z]|$)/i, named = e => SHEET.test(((typeof e.className === 'string' ? e.className : '') + ' ' + e.id).replace(/([a-z])([A-Z])/g, '$1 $2'));
+  function paper(e, s, r) {
+    if (r.width < 150 || r.height < 150 || r.width >= innerWidth * .84 && r.height >= innerHeight * .5 && r.height > r.width * 1.7 || r.width >= innerWidth * .97) return false; const k = r.width / r.height; if (k < .5 || k > 2.4) return false; let n = 0;
+    for (let p = e, i = 0; p && i < 4 && !rootish(p); p = up(p), i++) { if (i && p.offsetWidth >= innerWidth * .84) break; if (named(p)) { n++; break; } }
+    for (let p = e, i = 0; p && i < 5 && !rootish(p); p = up(p), i++) { const t = i ? getComputedStyle(p) : s; if (t.transformStyle === 'preserve-3d' || t.perspective !== 'none' || t.transform.startsWith('matrix3d')) { n++; break; } }
+    const kids = [...e.children].slice(0, 60), q = e.childElementCount ? kids : [...(up(e)?.children || [])].filter(x => x !== e).slice(0, 60); let put_ = 0, pic = false; for (const c of q) { const t = getComputedStyle(c), b = c.getBoundingClientRect(); if (b.width < 8 || b.left < r.left - r.width * .4 || b.right > r.right + r.width * .4 || b.top > r.bottom || b.bottom < r.top) continue; if (t.position === 'absolute') put_++; if (/^(IMG|CANVAS|SVG)$/i.test(c.tagName) && b.width * b.height > r.width * r.height * .5) pic = true; } if (put_ > 1) n++; if (pic) n++;
+    if ([...(up(e)?.children || [])].slice(0, 40).some(x => x !== e && x.tagName === e.tagName && Math.abs(x.offsetWidth - e.offsetWidth) < 3 && Math.abs(x.offsetHeight - e.offsetHeight) < 3 && named(x))) n++; // the page next to it
+    return n > 1 || n + (lies(e, r) ? 1 : 0) > 1;
+  }
   const size = r => !r.width ? 0 : (r.width >= innerWidth * .84 ? 2 : 1) + (r.height >= innerHeight * .5 ? 2 : 0);
   function plain(e) {
     const out = [], none = [e, out, ''], p = up(e); if (rootish(e)) return none; if (p && solid.has(p)) { solid.add(e); return none; } if (e.ownerSVGElement || /^svg$/i.test(e.tagName)) return none;
@@ -152,9 +163,10 @@ window.addEventListener('wheel', e => {
     if (bg[3] <= .03 || bg[3] < .86 && far(over_(bg, base), base) < 42) return none; // see-through already
     const d = far(over_(bg, base), base), near = d < 42 || Math.abs(lum(bg) - lum(base)) < 46 && sat(bg) < 60 && Math.abs(sat(bg) - sat(base)) < 45, same = d < 4;
     if (!near) { if (r.width * r.height > 2500 || !r.width) { solid.add(e); out.length = 0; } return none; }
+    if (!/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.tagName) && paper(e, s, r)) { solid.add(e); return none; }
     const line = ['Top', 'Right', 'Bottom', 'Left'].filter(k => s[`border${k}Width`] !== '0px' && rgba(s[`border${k}Color`])[3] > .02).length > 2, lifted = line || s.boxShadow !== 'none'; let what;
     if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.tagName) || e.isContentEditable) what = 'panel';
-    else if (/fixed|sticky/.test(pos) || pos === 'absolute' && (z > 0 || wide || tall)) { if (tall) seen.get(e).away = true; what = tall && !lies(e, r) ? same || wide ? 'clear' : 'panel' : pos === 'absolute' && z <= 0 && !lifted ? same ? 'clear' : 'panel' : 'bar'; }
+    else if (/fixed|sticky/.test(pos) || pos === 'absolute' && (z > 0 || wide || tall)) { if (tall) seen.get(e).away = true; what = tall && !lies(e, r) ? (same || wide) && !lifted ? 'clear' : 'panel' : pos === 'absolute' && z <= 0 && !lifted ? same ? 'clear' : 'panel' : 'bar'; }
     else if (wide || same && !lifted) what = 'clear';
     else { what = 'panel'; if (!lifted) for (let q = p, i = 0; q && i < 12; q = up(q), i++) { const a = (q.getAttribute?.('data-gl') || '').includes('panel') && seen.get(q); if (a) { if (far(a.bg, bg) < 6) what = 'clear'; break; } } } // one sheet is enough, stacked ones turn solid
     out.unshift(what); return [e, out, what === 'clear' ? '' : s.backgroundColor];
