@@ -112,7 +112,7 @@ window.addEventListener('wheel', e => {
   /* ---- ordinary websites ----
      The page's ground colour is looked at again and again, because many sites put their real colours on late or switch them. Surfaces that look just like
      the ground, however many boxes a site wraps itself in, let the theme through; cards stay mostly their own; everything else is left alone. */
-  const seen = new WeakMap(), SHEETS = { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-expanded', 'aria-selected', 'hidden'] }; let hosts = new WeakSet(), shades = [], outer = null, beat = 0, looks = 0, soon = 0;
+  const seen = new WeakMap(), SHEETS = { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-expanded', 'aria-selected', 'hidden', 'dark', 'theme', 'data-theme', 'data-mode', 'data-color-mode'] }; let hosts = new WeakSet(), shades = [], outer = null, beat = 0, looks = 0, soon = 0;
   const up = e => e.assignedSlot || e.parentElement || e.getRootNode()?.host || null, far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])), rootish = e => e === document.body || e === document.documentElement;
   const over_ = (c, b) => [0, 1, 2].map(i => c[i] * c[3] + b[i] * (1 - c[3])), stops = img => (img.match(/(rgba?|oklch|oklab|lab|lch|color)\([^)]*\)/g) || []).map(rgba);
   const enter = e => { const r = e.shadowRoot; if (r && !hosts.has(r)) { hosts.add(r); shades.push(r); eye?.observe(r, SHEETS); } return r; }; // pages built from parts that keep their insides apart
@@ -191,8 +191,9 @@ window.addEventListener('wheel', e => {
   }
   // Pages change without telling: something slides in, a menu opens, colours arrive late. So a few spots are checked now and then.
   function look() {
-    if (S?.mode !== 'web' || !base || document.hidden || !document.body) return; if (measure() || bold()) return; const done = new Set(); let n = 0;
-    grid(l => { for (const e of l) { if (done.has(e) || rootish(e) || SKIP.test(e.tagName) || solid.has(e)) continue; done.add(e); const k = seen.get(e), m = e.getAttribute('data-gl') || '', r = e.getBoundingClientRect(); if (k ? k.k !== size(r) || k.away && (lies(e, r) === m.includes('clear')) : rgba(getComputedStyle(e).backgroundColor)[3] > .03) { wait.add(e); n++; } } }); if (n) later();
+    if (S?.mode !== 'web' || !base || document.hidden || !document.body) return; if (measure() || bold()) return; const done = new Set(), ours = []; let n = 0; const check = l => { for (const e of l) { if (done.has(e) || rootish(e) || SKIP.test(e.tagName)) continue; done.add(e); const k = seen.get(e); if (solid.has(e)) { if (k) { const c = rgba(getComputedStyle(e).backgroundColor); if (far(c, k.bg) > 6 || Math.abs(c[3] - k.bg[3]) > .3) { wait.add(e); n++; } } continue; } const m = e.getAttribute('data-gl') || '', r = e.getBoundingClientRect(); if (k ? k.k !== size(r) || k.away && (lies(e, r) === m.includes('clear')) : rgba(getComputedStyle(e).backgroundColor)[3] > .03) { wait.add(e); n++; } else if (k && /clear|panel|bar/.test(m)) ours.push([e, m, k]); } }; grid(check); for (const x of [.04, .22, .5, .78, .96]) check(pile(innerWidth * x, 26));
+    // A part that already carries our mark may have changed colour under it, like a bar that turns dark when a film starts. Marks off, look, marks on again before anything is drawn, with the page's own fades held still.
+    for (const [e] of ours) e.setAttribute('data-gl', 'm'); const now = ours.map(([e]) => rgba(getComputedStyle(e).backgroundColor)); for (const [e, m] of ours) e.setAttribute('data-gl', m + ' m'); if (ours.length) void document.body.offsetHeight; ours.forEach(([e, m, k], i) => { e.setAttribute('data-gl', m); if (far(now[i], k.bg) > 6 && now[i][3] > .03 || Math.abs(now[i][3] - k.bg[3]) > .3) { wait.add(e); n++; } }); if (n) later();
   }
   const tick = () => { clearTimeout(beat); if (S?.mode !== 'web') return; look(); beat = setTimeout(tick, ++looks < 12 ? 400 : 1600); };
 

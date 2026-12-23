@@ -6,6 +6,7 @@ module.exports = async ({ app, js, ok, wait, shells, cmd, shot, webContents, wc 
   const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(PAGE(q.url).replace('PORT', srv.address().port)); }); await new Promise(r => srv.listen(0, r)); const U = `http://127.0.0.1:${srv.address().port}`;
   const priv = () => [...shells.values()].filter(s => s.isPrivate), until = async (f, ms = 9000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await Promise.resolve().then(f).catch(() => 0); if (v) return v; await wait(100); } return null; };
   await js(`(S.settings.intro=false,S.settings.theme='light',S.settings.engine='Brave',S.settings.name='Sam',space().world='whiteblossom',pushSettings(),hue(),saveNow(),1)`); await wait(700);
+  const shut = async s => { s.win.close(); await until(() => priv().length === 1); await wait(150); };
   const dark = c => c.executeJavaScript(`matchMedia('(prefers-color-scheme: dark)').matches`);
   ok('the normal window is light', !await dark(wc)); await js(`openTab('')`); await wait(500); await shot('button');
   ok('there is a button for it on a new tab', await js(`(()=>{const r=$('#incog-b').getBoundingClientRect(),a=$('#accts').getBoundingClientRect();return r.width>60&&r.right<=a.left+1&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2).closest('#incog-b')!==null})()`));
@@ -21,10 +22,10 @@ module.exports = async ({ app, js, ok, wait, shells, cmd, shot, webContents, wc 
   await pjs(`navigate(active(),'http://localhost:${srv.address().port}/two')`); await until(() => g.getURL().includes('/two') && !g.isLoading()); await wait(300); ok('from the first moment on the next site', await g.executeJavaScript('first') && await dark(g));
   await pjs(`openTab('${U}/three')`); await until(() => pjs(`active().url.includes('/three')`)); g = await page(); await wait(500); ok('and in a second tab', await dark(g));
   await js(`(S.settings.theme='light',pushSettings(),1)`); await pjs('pushSettings()'); await wait(400); ok('light stays outside, dark stays inside', !await dark(wc) && await dark(w) && await dark(g) && await js(`shade()==='light'`));
-  await js(`glide.privateWindow('${U}/link')`); const two = await until(() => priv()[1]); ok('a link opens straight in it', !!await until(() => two.win.webContents.executeJavaScript(`active()?.url.includes('/link')`))); two.win.close();
-  await js(`glide.privateWindow('file:///etc/hosts')`); const bad = await until(() => priv()[1]); await wait(1500); ok('only web pages do', await bad.win.webContents.executeJavaScript(`!active()?.url`)); bad.win.close(); await wait(300);
-  await js(`Assist.call('incognito',{url:'${U}/asked'})`); const three = await until(() => priv()[1]); ok('the assistant can open one', !!await until(() => three.win.webContents.executeJavaScript(`active()?.url.includes('/asked')`))); three.win.close();
-  await js(`Assist.ask('/incognito')`); const four = await until(() => priv()[1]); ok('and so does typing /incognito', !!four); four?.win.close(); await wait(300);
+  await js(`glide.privateWindow('${U}/link')`); const two = await until(() => priv()[1]); ok('a link opens straight in it', !!await until(() => two.win.webContents.executeJavaScript(`active()?.url.includes('/link')`))); await shut(two);
+  await js(`glide.privateWindow('file:///etc/hosts')`); const bad = await until(() => priv()[1]); await wait(1500); ok('only web pages do', await bad.win.webContents.executeJavaScript(`!active()?.url`)); await shut(bad);
+  await js(`Assist.call('incognito',{url:'${U}/asked'})`); const three = await until(() => priv()[1]); ok('the assistant can open one', !!await until(() => three.win.webContents.executeJavaScript(`active()?.url.includes('/asked')`))); await shut(three);
+  await js(`Assist.ask('/incognito')`); const four = await until(() => priv()[1]); ok('and so does typing /incognito', !!four); if (four) await shut(four);
   await js('saveNow()'); await wait(300); const read = f => { try { return fs.readFileSync(path.join(app.getPath('userData'), f), 'utf8'); } catch { return ''; } }; ok('nothing of it is written down', !/\/(two|three|link|asked)"/.test(read('state.json') + read('history.json')));
   p.win.close(); await wait(400); ok('closing it leaves the rest alone', priv().length === 0 && await js('booted') && !await dark(wc)); srv.close();
 };
