@@ -18,6 +18,7 @@ module.exports = async ({ app, js, ok, wait, shot, guest, win }) => {
   const say = s => js(`(Assist.ask('RUN '+${JSON.stringify(JSON.stringify(s))}),0)`), done = () => until('!Assist.busy', 30000), run = async s => { await say(s); await wait(200); await done(); return results().at(-1); }, press = t => js(`(()=>{const b=[...document.querySelectorAll('.askc .btn')].filter(b=>b.textContent===${JSON.stringify(t)}).at(-1);b?.click();return !!b})()`);
   await js(`(S.settings.intro=false,S.settings.theme='light',pushSettings(),Assist.toggle(true),1)`); await wait(900);
 
+  await say([['say', 'Awake.']]); await until(`!Assist.busy&&!!$('#ai-log .it')`, 90000); // the first start is slow on a busy test computer
   await say([['make_picture', { description: 'A green hill at sunset', name: 'Quiet hill' }], ['say', 'Here it is.']]); ok('shows that it is drawing', await until(`!!$('.pic.wait')`)); await wait(500); await shot('drawing'); await done(); await wait(1100);
   ok('the picture is in the chat', await js(`(i=>!!i&&i.naturalWidth===900)($('.pics .pic img'))`)); await shot('drawn'); let r = results().at(-1); ok('and it gets to see what came out', /image/.test(r[2]) && /File id: f\w+/.test(r[2])); const made = r[2].match(/File id: (f\w+)/)[1];
   const d = JSON.parse(fs.readFileSync(path.join(room, 'codex-draw.json'))); ok('Codex drew with only its picture tool: no tools of Glide, no web, nothing else', !d.tools && d.args.includes('web_search="disabled"') && ['shell_tool', 'unified_exec', 'apps', 'browser_use', 'view_image'].every(x => d.args.includes(x)));
