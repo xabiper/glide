@@ -139,7 +139,7 @@
     // gulls round the church, and once in a while something else up there
     const gulls = Array.from({ length: 9 }, (_, i) => ({ a: i * .52 + R() * .5, r: .042 + R() * .045, h: (R() - .5) * .07, w: .42 + R() * .16, n: R() * 9 })), dust = [], team = { p: 9, next: 0, fast: 1 };
     const rooms = WINS.map((w, i) => ({ w, off: R() < .13 ? 1 : 0, v: 0, wait: 0, i })), walkers = []; for (const r of rooms) r.v = r.off;
-    let gustAt = 0, dropAt = 0, roomAt = 0, passAt = 0;
+    let clock = 0, ahead = 0, gustAt = 0, dropAt = 0, roomAt = 0, passAt = 0;
     const events = (t, dt) => { if (!gustAt) { gustAt = t + 5; dropAt = t + 4; roomAt = t + 2; passAt = t + 1; team.next = t + 15; sail.until = t + 6; }
       if (t > gustAt) { gustAt = t + 8 + R() * 8; gustTo += (R() < .75 ? 1 : -1) * (.75 + R() * .6); }
       if (Math.abs(gust) > .25) for (const [u, v] of RIDGES) if (R() < dt * 22 * Math.abs(gust)) { const [x, y] = where(u + (R() - .5) * .05, v); drift.push({ x, y, vx: gust * 120, vy: -14 - R() * 26, ...(R() < .35 ? { r: 4 + R() * 7, k: .035 + R() * .035 } : { r: .7 + R() * 1.5, k: .35 + R() * .35 }), a: 1.1 }); }
@@ -158,7 +158,7 @@
       if (g >= 0 && P.l) { on[g].to = on[g].to ? 0 : 1; on[g].wait = 0; } if (d > .12) return puff(x, y, 46, 70);
       gustTo += (x < B.W / 2 ? 1 : -1) * 1.5; for (const f of F) { const dx = f.x * B.W - x, dy = f.y * B.H - y, q = Math.hypot(dx, dy) || 1; if (q < 240) { const k = (1 - q / 240) * 260; f.vx += dx / q * k; f.vy += dy / q * k; } } };
     const where = (u, v) => [(u - view[0]) / view[2] * B.W, (1 - (1 - v - view[1]) / view[3]) * B.H]; // where something in the picture is on the page
-    return { ...B.api, where, about: () => ({ ready: !!P, ferry: [sail.mode, sail.x], people: folks.map(f => f.d), dark: rooms.filter(r => r.off).length, sleigh: team.p, gust, drift: drift.length }), calm() { roomAt = passAt = Infinity; walkers.length = 0; for (const r of rooms) r.off = r.v = 0; }, frame(t, dt) {
+    return { ...B.api, where, about: () => ({ ready: !!P, ferry: [sail.mode, sail.x], people: folks.map(f => f.d), dark: rooms.filter(r => r.off).length, sleigh: team.p, gust, drift: drift.length }), calm() { roomAt = passAt = Infinity; walkers.length = 0; for (const r of rooms) r.off = r.v = 0; }, skip(s) { for (let i = s * 20; i > 0; i--) { ahead += .05; events(clock + ahead, .05); stroll(.05); ferry(clock + ahead, .05); } }, frame(t, dt) { clock = t; t += ahead;
       B.step(t, dt); if (!asked) load(); if (!P) { gl.clearColor(.055, .08, .13, 1); G.to(null); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0); return; }
       shown += (1 - shown) * Math.min(1, dt * 3); if (shown > .997) shown = 1; gustTo *= Math.exp(-dt * .8); gust += (gustTo - gust) * Math.min(1, dt * 2.2);
       for (const o of on) if (t > o.wait && o.v !== o.to) { o.v += (o.to - o.v) * Math.min(1, dt * (o.to ? 4 : 9)); if (Math.abs(o.v - o.to) < .004) o.v = o.to; if (o !== on[9] && P.l) stale = true; }
