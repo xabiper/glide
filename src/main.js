@@ -12,7 +12,9 @@ app.setName('Glide');
 if (WIN) app.setAppUserModelId('local.glide.browser');
 if (process.env.GLIDE_TEST && !app.isPackaged) process.on('uncaughtException', e => { console.log('THREW', e.stack); process.exit(1); });
 if (process.env.GLIDE_TEST && !process.env.GLIDE_HEAR) for (const k of ['mute-audio', 'disable-audio-output']) app.commandLine.appendSwitch(k); // tests stay silent, and don't need speakers that are awake
-if (process.env.GLIDE_TEST && WIN) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // test windows cover each other, and Windows would stop drawing the lower one
+// FedCM is the browser drawing Google's "Continue as …" pop-up itself. Electron says it can, but has nothing to draw it with, so sites that offer it showed nothing. Without it Google's script
+// draws its own pop-up, as it does in Safari and Firefox. The second one is for tests: their windows cover each other, and Windows would stop drawing the lower one.
+app.commandLine.appendSwitch('disable-features', ['FedCm', ...(process.env.GLIDE_TEST && WIN ? ['CalculateNativeWinOcclusion'] : [])].join());
 if (process.env.GLIDE_TEST && !WIN) app.commandLine.appendSwitch('disable-backgrounding-occluded-windows'); // the same on a Mac, where a covered window stops drawing
 if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-mock-keychain'); // tests never open somebody's real keychain
 if (process.env.GLIDE_TEST && !app.isPackaged) app.commandLine.appendSwitch('use-fake-device-for-media-stream'); // and never touch a real microphone or camera
@@ -172,6 +174,14 @@ function wheelKeys(wc, find) {
   });
 }
 
+// Option+S (Alt+S on Windows) skips an ad in Music, from any tab and any window. Only while an ad is on: otherwise the page gets the key, as always.
+function skipKey(wc) {
+  wc.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown' || i.code !== 'KeyS' || !i.alt || i.meta || i.control || i.shift) return; const id = [...music.ads][0], s = shells.get(guests.get(id)); if (!s || s.win.isDestroyed()) return;
+    e.preventDefault(); if (!i.isAutoRepeat) s.win.webContents.send('ev', { type: 'cmd', name: 'skip-ad' });
+  });
+}
+
 // Keyboard sounds inside pages. Each key has its own sound, so our window hears which key it was, plays it and forgets it. In password boxes it only
 // hears that some key was pressed. Nothing is stored or sent anywhere. Only while a text box is in use, so games and shortcuts stay quiet.
 const SOUNDS_FOR = /^(Key|Digit|Numpad|Arrow|Shift)|^(Space|Enter|Backspace|Tab|CapsLock|Delete)$/;
@@ -194,7 +204,7 @@ function wirePage(wc, shellId) {
   // account picker back to the site. So it waits for a quiet moment. The requests themselves always say the right thing, see onBeforeSendHeaders.
   const honest = () => { if (wc.isDestroyed() || wc.isLoading()) return; const on = signIn(wc.getURL()); if (on !== !!wc.honestUA) { wc.honestUA = on; wc.setUserAgent(on ? HONEST_UA : app.userAgentFallback); } };
   wc.on('did-stop-loading', honest); wc.on('will-navigate', e => { if (!wc.isLoading() && signIn(e.url) && !wc.honestUA) { wc.honestUA = true; wc.setUserAgent(HONEST_UA); } });
-  wheelKeys(wc, () => shells.get(shellId));
+  wheelKeys(wc, () => shells.get(shellId)); skipKey(wc);
   keySounds(wc, () => shells.get(shellId)); dressers.set(wc.id, dress(wc, () => ({ look: settings.look, dark: nativeTheme.shouldUseDarkColors || !!shells.get(shellId)?.isPrivate }))); if (shells.get(shellId)?.isPrivate) night(wc);
   guests.set(wc.id, shellId);
   lastInput.set(wc.id, 0);
@@ -298,6 +308,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   if (b.max && !test) win.maximize();
   win.once('ready-to-show', () => { if (test) return win.showInactive(); win.show(); if (updated) { app.focus({ steal: true }); win.moveTop(); win.focus(); } }); // macOS opens an updated app behind the others otherwise
 
+  skipKey(wc);
   const kinds = []; // music pages come in two kinds, a song's tab or the little player; they attach in the order they were asked for
   wc.on('will-attach-webview', (e, prefs, params) => {
     const song = params.partition === music.partition(isPrivate) && music.isWatch(params.src); if (song) music.sessionFor(isPrivate);

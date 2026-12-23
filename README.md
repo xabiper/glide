@@ -67,7 +67,7 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 
 Open `glide://music`, press Music on a new tab, or type `/music` in the assistant. Search any song, artist or album, like songs, make your own albums, and keep listening in the sidebar while you do something else. A tiny player sits above your spaces: it opens Music the first time, and carries on with your last song after that. The assistant can do all of it too: "play something by Coldplay", "skip", "make an album called gym with these".
 
-Names, covers and charts come from Apple's public catalogue. Full songs play on YouTube Music's own page, out of sight, and the tiny player in the sidebar controls them. No tab opens. You get the plain song, not the music video. When you do want the video, press **Watch the music video**, search for something like "yellow official video", or ask the assistant. YouTube Music can show ads, and the tiny player says so. When YouTube lets you skip one, a **Skip ad** button shows up there. If you'd rather have a small YouTube player in the sidebar, turn on **Settings > Look > YouTube's little player**. Songs artists share on Audius play from there. Glide doesn't download music.
+Names, covers and charts come from Apple's public catalogue. Full songs play on YouTube Music's own page, out of sight, and the tiny player in the sidebar controls them. No tab opens. You get the plain song, not the music video. When you do want the video, press **Watch the music video**, search for something like "yellow official video", or ask the assistant. YouTube Music can show ads, and the tiny player says so. When YouTube lets you skip one, a **Skip ad** button shows up there, and **⌥S** (**Alt+S** on Windows) presses it from any tab. Ads play at half your music volume. If you'd rather have a small YouTube player in the sidebar, turn on **Settings > Look > YouTube's little player**. Songs artists share on Audius play from there. Glide doesn't download music.
 
 To skip ads, press **No ads**: YouTube is then never used, and only your own songs and free ones from Audius play. Add your own song files (MP3, M4A, FLAC, WAV, AAC, OGG, Opus) under **Your songs**, or drag them in. They stay where they are and play without internet.
 
@@ -77,7 +77,7 @@ If a song can't be played in full, Music says so and offers the 30 second previe
 
 ## Google accounts
 
-Glide lists the Google accounts you sign in to on the new tab page, so you can open Gmail, YouTube, Drive or Classroom as the right one. Only the address, name and picture are kept, on your computer. Your Google password is only saved if you say yes when Glide asks.
+Glide lists the Google accounts you sign in to on the new tab page, so you can open Gmail, YouTube, Drive or Classroom as the right one. Only the address, name and picture are kept, on your computer. Your Google password is only saved if you say yes when Glide asks. Sites that offer Google's own "Continue as …" pop-up can show it, so you can pick an account you're already signed in to instead of typing your email.
 
 ## Passwords
 
