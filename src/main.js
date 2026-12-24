@@ -333,7 +333,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   if (WIN) for (const n of ['query-session-end', 'session-end']) win.on(n, () => { quitting = true; }); // Windows is shutting down
   let t; const saveBounds = () => { if (isPrivate || test) return; clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isFullScreen() && !quitting && !win.parting) writeJSON('window.json', { ...win.getNormalBounds(), max: win.isMaximized(), full: false }); }, 400); };
   // Full screen comes back after a restart or an update too. Not when only a video filled the screen, and closing down isn't leaving it.
-  const saveFull = full => { if (isPrivate || test || quitting || win.parting || win.isDestroyed()) return; if (full && pagesOf(wid).some(p => p.filled)) return; writeJSON('window.json', { ...readJSON('window.json', b), full }); };
+  const saveFull = full => { if (full === true) return void setTimeout(saveFull, 600, 'yes'); /* a page says it filled the screen a moment later */ if (full && !win.isDestroyed() && !win.isFullScreen()) return; if (isPrivate || test || quitting || win.parting || win.isDestroyed()) return; if (full && pagesOf(wid).some(p => p.filled)) return; writeJSON('window.json', { ...readJSON('window.json', b), full: !!full }); };
   win.on('resize', saveBounds); win.on('move', saveBounds);
   win.on('enter-full-screen', () => { saveFull(true); wc.send('ev', { type: 'fullscreen', on: true }); });
   win.on('leave-full-screen', () => { saveFull(false); wc.send('ev', { type: 'fullscreen', on: false }); });
