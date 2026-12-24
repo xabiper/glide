@@ -61,7 +61,10 @@ A small round helper with eyes that sits at the top of your screen and can use y
 - **It asks first** before it sends, deletes, buys, closes or quits something, and the first time it uses an app you didn't mention.
 - **It stays out of** passwords, Screen Time, System Settings, permission windows, installers and the command line, and never opens a file that runs something. Glide checks that itself for every action.
 - **You come first:** when you use the mouse or keyboard, it waits.
-- It thinks with the same Claude or Codex app as the assistant. Your voice is turned into text on your Mac.
+- **When it listens** is up to you: only after a click, when someone says “Dot”, or always. With the last two the microphone stays open, a small microphone shows on Dot, and a click on that mutes it.
+- **Sharper hearing** (464 MB, in Settings) gets more words right and also knows a groan, a laugh, a sigh or a shout, so Dot can react to it. It needs a graphics chip that can run it. It runs [Whisper small](https://huggingface.co/openai/whisper-small) and an [audio classifier from MIT](https://huggingface.co/MIT/ast-finetuned-audioset-10-10-0.4593).
+- **A voice** (401 MB, in Settings) if you want Dot to talk back: five female and five male ones, with a tone that fits what it says. They are computer voices made on your own computer with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), which has [rules for how it may be used](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE): not to trick, harass or harm people, for example.
+- It thinks with the same Claude or Codex app as the assistant. Your voice is turned into text on your computer.
 
 ## Notes
 
@@ -140,4 +143,4 @@ Glide looks for new releases by itself, downloads them in the background and sho
 
 Glide is under the [MIT licence](LICENSE): you can use, change and share it, as long as you keep the licence text with it. The parts below have their own licences, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
-Icons by [Lucide](https://lucide.dev) (ISC). Ad blocking by [Ghostery](https://github.com/ghostery/adblocker) (MPL-2.0). Reader view by [Mozilla Readability](https://github.com/mozilla/readability) (Apache-2.0). Speech to text by [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).
+Icons by [Lucide](https://lucide.dev) (ISC). Ad blocking by [Ghostery](https://github.com/ghostery/adblocker) (MPL-2.0). Reader view by [Mozilla Readability](https://github.com/mozilla/readability) (Apache-2.0). Speech to text by [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT). Dot’s voices by [Supertonic](https://github.com/supertone-inc/supertonic) (code MIT, model Open RAIL-M).

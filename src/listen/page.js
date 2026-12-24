@@ -15,9 +15,10 @@ function take(a) {
 }
 const finish = () => { if (stopping && !waiting) say({ t: 'finished' }); };
 window.gpu = async () => { try { return !!(await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.features.has('shader-f16'); } catch { return false; } };
+window.booted = new Promise(r => { window.ready = r; });
 window.boot = o => new Promise((res, rej) => {
   worker = new Worker('/worker.js', { type: 'module' }); worker.onerror = e => rej(new Error(e.message));
-  worker.onmessage = ({ data: m }) => { if (m.t === 'loaded') return res(true); if (m.t === 'error' && !m.id) return rej(new Error(m.message)); waiting--; const [from, to] = starts.get(m.id); starts.delete(m.id); say(m.t === 'text' ? { t: 'text', text: m.text, from, to, ms: m.ms, language: m.language, left: waiting } : { t: 'trouble', message: m.message }); finish(); };
+  worker.onmessage = ({ data: m }) => { if (m.t === 'loaded') { if (!o.tags || m.id === 'tags') { window.tags = !!o.tags; ready(worker); res(true); } else worker.postMessage({ t: 'loadTags', id: 'tags', ...o.tags }); return; } if (m.t === 'error' && (!m.id || m.id === 'tags')) return rej(new Error(m.message)); if (!starts.has(m.id)) return; waiting--; const [from, to] = starts.get(m.id); starts.delete(m.id); say(m.t === 'text' ? { t: 'text', text: m.text, from, to, ms: m.ms, language: m.language, left: waiting } : { t: 'trouble', message: m.message }); finish(); };
   worker.postMessage({ t: 'load', ...o, threads: self.crossOriginIsolated ? Math.max(1, Math.min(4, navigator.hardwareConcurrency - 3)) : 1 });
 });
 window.start = async () => {
