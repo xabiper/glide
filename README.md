@@ -52,6 +52,16 @@ It can write in documents too: Word, OneNote, Google Docs, Notion and other edit
 
 Ask for a picture and it draws one, or changes one you give it. Codex does the drawing, even when Claude is answering, so this part needs Codex. It can also find free photos on [Openverse](https://openverse.org) and [Wikimedia Commons](https://commons.wikimedia.org), with who made them written underneath, and show pictures from the page you're on. It makes files too: PDFs, text, tables, calendar events, web pages and code. Save, copy or drag them out of the chat, or tell it to add one to a page. It asks before a site gets a file.
 
+## Dot (Mac)
+
+A small round helper with eyes that sits at the top of your screen and can use your whole Mac, not just the browser. It's off until you switch it on in Settings, under Dot. Click it (or press ⌥⇧Space in any app) and say what you want: *open Notes and make a list for soccer*, *put these two windows side by side*, *turn the volume down*. You can type to it too. Click it again to stop it.
+
+- **What macOS has to allow:** Accessibility so it can click and type, Screen Recording so it can see pictures and games, and the microphone so you can talk to it. The Dot page takes you to each one.
+- **It asks first** before it sends, deletes, buys, closes or quits something, and the first time it uses an app you didn't mention.
+- **It stays out of** passwords, Screen Time, System Settings, permission windows, installers and the command line, and never opens a file that runs something. Glide checks that itself for every action.
+- **You come first:** when you use the mouse or keyboard, it waits.
+- It thinks with the same Claude or Codex app as the assistant. Your voice is turned into text on your Mac.
+
 ## Notes
 
 Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson or podcast. A small window opens on top of the page. It uses the video's captions when there are some; otherwise it listens to the page and turns speech into text on your own computer with [Whisper](https://huggingface.co/onnx-community/whisper-base) (a one-time download of about 100 MB). Only the words are sent to Claude, which writes the notes. You choose the part, how deep the notes go, and how much: short, normal, lots or an exact number, like `/notes 2:00-8:30, 10 notes, focus on dates`. Record calls only if everyone on them is fine with it.

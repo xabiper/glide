@@ -25,7 +25,8 @@ const RUNS = /\.(?:app|command|sh|zsh|bash|tool|pkg|mpkg|dmg|scpt|scptd|applescr
 // it: what the Mac says about the thing: { role, sub, label, value, secret, at, bid, app }
 function click(it, count = 1) {
   if (closed(it.bid)) return no(closed(it.bid)); if (it.secret) return no('passwords'); const l = String(it.label || (/^(StaticText|Link|Heading)$/.test(it.role || '') ? it.value : '') || '').trim();
-  if (count > 1 && /^com\.apple\.(finder|dock)$/.test(it.bid || '')) return RUNS.test(l) || RUNS.test(String(it.value || '').trim()) ? no('files that run something') : TYPING.test(it.role || '') && !l && !it.value ? want('open') : fine; // a double-click opens it if (TYPING.test(it.role || '')) return fine;
+  if (count > 1 && /^com\.apple\.(finder|dock)$/.test(it.bid || '')) return RUNS.test(l) || RUNS.test(String(it.value || '').trim()) ? no('files that run something') : TYPING.test(it.role || '') && !l && !it.value ? want('open') : fine; // a double-click opens it
+  if (TYPING.test(it.role || '')) return fine;
   if (l.length > 60) return fine; if (NEVER.test(l)) return no('limits and permissions'); const w = first(l, HARD); if (w) return want(w, true); return R.click({ label: l, tag: '' });
 }
 const doc = f => f.role === 'TextArea' && (f.at?.[3] || 0) >= 160, chat = bid => CHAT.test(bid || '');
