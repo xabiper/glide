@@ -41,7 +41,7 @@ const opens = it => it.folder ? fine : !it.file ? want('open') : /\.lnk$/i.test(
 // it: what the Mac says about the thing: { role, sub, label, value, secret, at, bid, app }
 function click(it, count = 1) {
   if (closed(it.bid)) return no(closed(it.bid)); if (it.secret) return no('passwords'); const l = String(it.label || (/^(StaticText|Link|Heading)$/.test(it.role || '') ? it.value : '') || '').trim();
-  if (count > 1 && it.bid === 'explorer.exe') return TYPING.test(it.role || '') ? fine : opens(it);
+  if (count > 1 && it.bid === 'explorer.exe') return TYPING.test(it.role || '') && !it.row ? fine : opens(it);
   if (count > 1 && /^com\.apple\.(finder|dock)$/.test(it.bid || '')) return RUNS.test(l) || RUNS.test(String(it.value || '').trim()) ? no('files that run something') : TYPING.test(it.role || '') && !l && !it.value ? want('open') : fine; // a double-click opens it
   if (TYPING.test(it.role || '')) return fine;
   if (l.length > 60) return fine; if (NEVER.test(l)) return no('limits and permissions'); const w = first(l, HARD); if (w) return want(w, true); return R.click({ label: l, tag: '' });
@@ -51,7 +51,7 @@ const search = f => f.role === 'SearchField' || f.sub === 'SearchField' || /\b(s
 // k: { name, mods }  f: the thing with the keys  bid: its app
 function key(k, f, bid) {
   if (closed(bid)) return no(closed(bid)); if (f?.secret || f?.secure) return no('passwords'); const m = new Set(k.mods), n = String(k.name), cmd = m.has('cmd') || WIN && m.has('ctrl'), l = n.toLowerCase(), away = !TYPING.test(f?.role || '');
-  if (WIN) { if (m.has('alt') && l === 'f4') return want('quit', true); if (cmd && /^(esc|escape)$/.test(l)) return no(m.has('shift') ? 'the Task Manager' : 'the Start menu'); if (/^(Backspace|Delete)$/.test(n) && cmd && !away) return fine; if (bid === 'explorer.exe' && away) { if (l === 'delete' || cmd && l === 'd') return want('delete', true); if (/^(enter|return)$/.test(l)) return m.size ? no('files that run something') : opens(f || {}); } }
+  if (WIN) { if (m.has('alt') && l === 'f4') return want('quit', true); if (cmd && /^(esc|escape)$/.test(l)) return no(m.has('shift') ? 'the Task Manager' : 'the Start menu'); if (/^(Backspace|Delete)$/.test(n) && cmd && !away) return fine; if (bid === 'explorer.exe' && (away || f?.row)) { if (l === 'delete' || cmd && l === 'd') return want('delete', true); if (/^(enter|return)$/.test(l)) return m.size ? no('files that run something') : opens(f || {}); } }
   if (!WIN && cmd && l === 'q' && (m.has('shift') || m.has('ctrl'))) return no('logging out'); if (!WIN && cmd && m.has('alt') && /^(esc|escape)$/i.test(n)) return no('force quitting'); if (cmd && l === 'q') return want('quit', true);
   if (cmd && /^(Backspace|Delete)$/.test(n)) return want('delete', true); if (cmd && m.has('shift') && l === 'd') return want('send'); if (/^(Enter|Return)$/.test(n)) return enter(f, bid, cmd || m.has('ctrl'), m.has('shift'));
   if (n === 'Space' && f && !TYPING.test(f.role || '')) return click({ ...f, bid }); if (/^(Backspace|Delete)$/.test(n) && f && !TYPING.test(f.role || '') && !/WebArea|Group/.test(f.role || '')) return want('delete', true); return fine;

@@ -101,8 +101,10 @@ static class Program {
     var l = new List<dynamic>(); dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")); var c = Class(h); if (c == "Progman" || c == "WorkerW") { l.Add(sh.NameSpace(0)); return l; }
     dynamic ws = sh.Windows(); int n = ws.Count; for (int i = 0; i < n; i++) try { dynamic w = ws.Item(i); if (w != null && (long)w.HWND == h.ToInt64()) l.Add(w.Document.Folder); } catch { } return l;
   }
-  static void Really(J o, IntPtr h) { // Windows hides endings like .exe, so “setup” could be anything: say what it really is
-    if (h == IntPtr.Zero || Exe(PidOf(h)) != "explorer.exe") return; var role = o["role"] as string; if (role != "ListItem" && role != "DataItem" && role != "TreeItem") return; var label = o["label"] as string; if (string.IsNullOrEmpty(label)) return;
+  static void Really(J o, IntPtr h, AutomationElement e) { // Windows hides endings like .exe, so “setup” could be anything: say what it really is
+    if (h == IntPtr.Zero || Exe(PidOf(h)) != "explorer.exe") return; var role = o["role"] as string; var label = o["label"] as string;
+    if (role != "ListItem" && role != "DataItem" && role != "TreeItem") { var up = Item(e); role = Role(up); if (ReferenceEquals(up, e) || role != "ListItem" && role != "DataItem" && role != "TreeItem") return; o["row"] = true; label = ((Got(up, AutomationElement.NameProperty) as string) ?? "").Trim(); } // a cell of that row counts as the file too
+    if (string.IsNullOrEmpty(label)) return;
     try { Sta(() => { var end = DateTime.UtcNow.AddSeconds(3); bool any = false; foreach (var f in Folders(h)) { dynamic items = f.Items(); int n = items.Count; for (int i = 0; i < n && DateTime.UtcNow < end; i++) { dynamic x = items.Item(i); string name = x.Name; if (name != label) continue; string path = x.Path; if ((bool)x.IsFolder && (path.StartsWith("::") || Directory.Exists(path))) any = true; else { o["file"] = path; return 0; } } } if (any) o["folder"] = true; return 0; }); } catch { }
   }
   static string Exe(uint pid) { return Path.GetFileName(PathOf(pid)).ToLowerInvariant(); }
@@ -180,7 +182,8 @@ static class Program {
   static void Post(params W.INPUT[] i) { var n = W.SendInput((uint)i.Length, i, Marshal.SizeOf(typeof(W.INPUT))); mine = (uint)Environment.TickCount; if (n != i.Length) throw new Oops("Windows didn't let that through. The app in front may run as administrator."); }
   static void Move(double x, double y) { int l = W.GetSystemMetrics(76), t = W.GetSystemMetrics(77), w = Math.Max(2, W.GetSystemMetrics(78)), h = Math.Max(2, W.GetSystemMetrics(79)); Post(Mouse(0x0001 | 0x8000 | 0x4000, 0, (int)Math.Round((x - l) * 65535 / (w - 1)), (int)Math.Round((y - t) * 65535 / (h - 1)))); }
   static void Borrowing(bool stay, Action f) { W.POINT p; W.GetCursorPos(out p); try { f(); } finally { if (!stay) { Nap(60); W.SetCursorPos(p.X, p.Y); mine = (uint)Environment.TickCount; } } }
-  static void Press(double x, double y, bool right, int n) { Move(x, y); Nap(50); for (int i = 0; i < Math.Max(1, n); i++) { Post(Mouse(right ? 8u : 2u)); Nap(35); Post(Mouse(right ? 0x10u : 4u)); Nap(50); } }
+  static DateTime pressed; // two single clicks in a row must never turn into a double-click
+  static void Press(double x, double y, bool right, int n) { Move(x, y); Nap(50); while ((DateTime.UtcNow - pressed).TotalMilliseconds < 1000) Nap(40); for (int i = 0; i < Math.Max(1, n); i++) { Post(Mouse(right ? 8u : 2u)); Nap(35); Post(Mouse(right ? 0x10u : 4u)); Nap(50); } pressed = DateTime.UtcNow; }
   static IntPtr Owner(double x, double y) { // whose spot is it
     foreach (var h in Tops()) { if (!W.IsWindowVisible(h) || W.IsIconic(h) || Cloaked(h)) continue; var r = Frame(h); if (x < r.X || y < r.Y || x >= r.X + r.Width || y >= r.Y + r.Height || r.Width == 0) continue; if ((W.GetWindowLong(h, -20) & 0x20) != 0) continue; /* clicks go through it, like Dot itself */ var p = PidOf(h); Allowed(p, h); return h; }
     return IntPtr.Zero;
@@ -261,9 +264,9 @@ static class Program {
       case "see": { var h = Ready(a); var o = About(h); o["title"] = Clip(Text(h), 160); var b = Box(Frame(h)); if (b != null) o["at"] = b; var l = new List<J>(); var end = DateTime.UtcNow.AddSeconds(3); var pid = PidOf(h); bool cut = false;
           foreach (var t in Tops()) { if (t == h || !W.IsWindowVisible(t) || Cloaked(t)) continue; uint q; W.GetWindowThreadProcessId(t, out q); var c = Class(t); if (q == pid && (c == "#32768" || c.IndexOf("Popup", StringComparison.OrdinalIgnoreCase) >= 0)) cut |= Walk(AutomationElement.FromHandle(t), l, 90, end); } // a menu that is open now
           cut |= Walk(AutomationElement.FromHandle(h), l, 260, end); o["list"] = l; o["cut"] = cut; o["secure"] = SecretNow(); return o; }
-      case "at": { double x = Need(a, "x"), y = Need(a, "y"); var h = Owner(x, y); if (h == IntPtr.Zero) return new J(); var o = new J(); try { var e = Fresh(AutomationElement.FromPoint(new System.Windows.Point(x, y))); if (e.Current.ProcessId != me) { e = Item(e); o = Describe(e); Really(o, h); } } catch (Oops) { } catch { } return With(o, PidOf(h), h); }
-      case "one": { var e = Fresh(El(a)); var pid = (uint)e.Current.ProcessId; var h = Top(e); if (h != IntPtr.Zero) pid = PidOf(h); Allowed(pid, h); var o = Describe(e); Really(o, h); return With(o, pid, h); }
-      case "focus": { var h = Ready(a); AutomationElement e = null; try { e = AutomationElement.FocusedElement; } catch { } if (e == null) return new J { { "none", true } }; e = Fresh(e); var o = Describe(e); Really(o, h); if ((string)o["role"] == "Window" || (string)o["role"] == "Group" && !o.ContainsKey("value")) o["none"] = true; o["secure"] = Secret(e); return o; }
+      case "at": { double x = Need(a, "x"), y = Need(a, "y"); var h = Owner(x, y); if (h == IntPtr.Zero) return new J(); var o = new J(); try { var e = Fresh(AutomationElement.FromPoint(new System.Windows.Point(x, y))); if (e.Current.ProcessId != me) { e = Item(e); o = Describe(e); Really(o, h, e); } } catch (Oops) { } catch { } return With(o, PidOf(h), h); }
+      case "one": { var e = Fresh(El(a)); var pid = (uint)e.Current.ProcessId; var h = Top(e); if (h != IntPtr.Zero) pid = PidOf(h); Allowed(pid, h); var o = Describe(e); Really(o, h, e); return With(o, pid, h); }
+      case "focus": { var h = Ready(a); AutomationElement e = null; try { e = AutomationElement.FocusedElement; } catch { } if (e == null) return new J { { "none", true } }; e = Fresh(e); var o = Describe(e); Really(o, h, e); if ((string)o["role"] == "Window" || (string)o["role"] == "Group" && !o.ContainsKey("value")) o["none"] = true; o["secure"] = Secret(e); return o; }
       case "click": {
           bool right = Str(a, "button") == "right", stay = Yes(a, "stay"); int n = (int)(Num(a, "count") ?? 1); double x, y;
           if (a.ContainsKey("ref")) { var e = Fresh(El(a)); var h = Top(e); var pid = h != IntPtr.Zero ? PidOf(h) : (uint)e.Current.ProcessId; Allowed(pid, h); var role = Role(e); bool typing = role == "TextField" || role == "TextArea" || role == "ComboBox"; if (false.Equals(Got(e, AutomationElement.IsEnabledProperty))) throw new Oops("That is switched off right now.");
