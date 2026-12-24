@@ -1,6 +1,6 @@
 'use strict';
 // Glide: main process. Owns windows, sessions, downloads, permissions, ad blocking and the menu.
-const { app, BrowserWindow, ipcMain, Menu, session, shell, clipboard, nativeTheme, systemPreferences, webContents, screen, nativeImage, Notification, ClipboardItem, safeStorage, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, shell, clipboard, nativeTheme, systemPreferences, webContents, screen, nativeImage, Notification, safeStorage, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -24,6 +24,7 @@ const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still 
 require('./music-account').own.ua = HONEST_UA;
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
+const clip = require('./clip');
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
 const OFFICE = require('./office-look');
 const { dress, siteOf } = require('./skins');
@@ -411,8 +412,7 @@ handle('colours', async (s, id, r) => {
   if (vivid / (w * hh) < (video ? 5 : 20)) return null; // plain grey or white page: keep the space's own colour
   return sums.map(z => [0, 1, 2].map(i => Math.round(z[i] / z[3] / 6) * 6));
 });
-// Tests on somebody's own computer leave their clipboard alone.
-const copyPicture = img => process.env.GLIDE_TEST && !process.env.CI && !process.env.CLIP ? null : clipboard.write([new ClipboardItem({ 'image/png': new Blob([img.toPNG()], { type: 'image/png' }) })]);
+const copyPicture = img => clip.picture(img);
 handle('snap', async (s, id) => {
   const wc = guestOf(s, id); if (!wc) return null;
   const img = await picture(wc); if (img.isEmpty()) return null;
@@ -450,7 +450,7 @@ handle('print', (s, id) => guestOf(s, id)?.print());
 /* ---------- passwords (see vault.js) ---------- */
 const TESTING = process.env.GLIDE_TEST && !app.isPackaged, vault = new Vault({ file: F('vault.json'), safe: safeStorage });
 Object.defineProperty(vault, 'touch', TESTING ? { value: null, writable: true } : { get: () => MAC && systemPreferences.canPromptTouchID() ? () => systemPreferences.promptTouchID('open your passwords') : null });
-const entered = new Map(), names = new Map(), questions = new Map(), strong = new Map(); let qSeq = 0, copied = null, bin = null, wipe = 0; // what was typed waits here, in memory only, until the answer to "Save it?"
+const entered = new Map(), names = new Map(), questions = new Map(), strong = new Map(); let qSeq = 0, bin = null; // what was typed waits here, in memory only, until the answer to "Save it?"
 const vaultSays = m => { for (const s of shells.values()) if (!s.isPrivate && !s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'vault', ...m }); };
 const lockVault = () => { if (vault.lock()) { bin = null; strong.clear(); vaultSays({ what: 'state' }); } };
 const wakeVault = () => vault.key || vault.f?.how === 'none' && vault.unlock().then(r => r.ok); // nothing to ask for
@@ -476,13 +476,12 @@ const vaultOps = {
   strong: (s, a) => { const wc = guestOf(s, a.wcId); if (!wc) return; const url = wc.mainFrame.url, user = String(a.user || '').slice(0, 300), password = generate({ length: a.max >= 8 ? Math.min(20, a.max) : 20 }), old = user && vault.match(url).find(m => m.exact && m.user.toLowerCase() === user.toLowerCase()); vault.need(); strong.set(password, old ? vault.save({ ...vault.find(old.id), url: undefined, password }) : vault.save({ url: new URL(url).origin, user, password })); wc.focus(); wc.mainFrame.send('vault-fill', { user: '', password, fresh: true, from: new URL(url).origin }); return true; }, // saved before it is used, so it can't get lost
   keep: (_s, a) => { const p = questions.get(a.ask); if (!p) throw new Error('That took too long. Sign in again and I’ll ask again.'); const c = vault.compare(p.url, a.user, p.password); if (c.is !== 'same') vault.save(c.is === 'update' ? { ...vault.find(c.id), url: undefined, user: a.user || c.user, password: p.password } : { url: p.site.origin, user: a.user, password: p.password }); questions.delete(a.ask); return c.is; },
   drop: (_s, a) => { const p = questions.get(a.ask); questions.delete(a.ask); if (p && a.never) vault.never(p.url); },
-  copy: (_s, a) => { const x = vault.find(a.id), v = a.what === 'user' ? x.user : x.password; if (TESTING) { copied = v; return true; } clipboard.writeText(v); if (a.what === 'user') return true; copied = v; clearTimeout(wipe); wipe = setTimeout(unCopy, 30e3); return true; },
+  copy: async (_s, a) => { const x = vault.find(a.id); if (a.what !== 'user') await clip.secret(x.password); else if (!clip.OFF) await clipboard.writeText(x.user); return true; },
 };
-const unCopy = () => { clearTimeout(wipe); if (copied && !TESTING && clipboard.readText() === copied) clipboard.clear(); copied = null; };
 const CHANGES = new Set(['create', 'unlock', 'save', 'remove', 'undo', 'strong', 'keep', 'reset', 'change']);
 handle('vault', async (s, op, a) => { if (s.isPrivate) return { error: 'Not in incognito.' }; if (!Object.hasOwn(vaultOps, op)) return { error: 'Unknown.' }; try { const r = await vaultOps[op](s, a || {}); if (CHANGES.has(op) && !r?.error) vaultSays({ what: 'state' }); return r; } catch (e) { return { error: e.message === 'locked' ? 'Your passwords are locked.' : e.message, locked: e.message === 'locked' }; } });
 app.whenReady().then(() => { for (const e of ['lock-screen', 'suspend']) powerMonitor.on(e, () => vault.f?.how !== 'none' && lockVault()); setInterval(() => { const now = Date.now(); for (const [k, p] of entered) if (now - p.at > 9e4) entered.delete(k); for (const [k, q] of questions) if (now - q.at > 6e5) questions.delete(k); if (vault.idle()) { bin = null; strong.clear(); vaultSays({ what: 'state' }); } }, 10e3); });
-app.on('before-quit', () => { unCopy(); vault.lock(); });
+app.on('before-quit', () => { vault.lock(); });
 
 handle('copy', (_s, t) => clipboard.writeText(String(t)));
 handle('dl', (_s, id, action, file) => {
@@ -504,7 +503,7 @@ assistant.start({
   send: m => mainShell()?.win.webContents.send('ev', m),
   ui: (name, args) => new Promise(res => { const s = mainShell(); if (!s) return res({ error: 'Glide has no window open.' }); const id = ++uiSeq, t = setTimeout(() => { uiCalls.delete(id); res({ error: 'Glide did not answer.' }); }, 20000); uiCalls.set(id, r => { clearTimeout(t); uiCalls.delete(id); res(r); }); s.win.webContents.send('ev', { type: 'assist-call', id, name, args }); }),
   picture, page: id => { const s = mainShell(); return s && guestOf(s, id); },
-  async paste(wc, img) { const text = clipboard.readText(), had = clipboard.readImage(); if (!await copyPicture(img)?.then(() => true)) { if (!process.env.GLIDE_TEST) throw new Error('The clipboard is busy.'); return; } wc.paste(); setTimeout(() => { if (!had.isEmpty()) copyPicture(had); else clipboard.writeText(text); }, 2500); }, // what they had copied comes back
+  paste: (wc, img) => clip.paste(wc, img),
 });
 const ASSIST = {
   info: () => assistant.info(), send: o => assistant.send(o), stop: () => assistant.stop(), answer: a => assistant.answer(a.id, a.ok, a.always), reset: () => assistant.reset(), use: u => assistant.setUse(u), memory: m => assistant.setMemory(m),

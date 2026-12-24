@@ -3,11 +3,11 @@ name: Windows
 # Uses a throwaway signing key, so nothing built here can ever be a real update.
 on:
   push: { branches: [main] }
-  workflow_dispatch: { inputs: { only: { description: "Just these interface tests", default: "" } } }
+  workflow_dispatch: { inputs: { only: { description: "Just these interface tests", default: "" }, computer: { description: "windows-latest, or macos-latest together with only", default: "windows-latest" } } }
 permissions: { contents: read }
 jobs:
   test:
-    runs-on: windows-latest
+    runs-on: ${{ inputs.computer || 'windows-latest' }}
     timeout-minutes: 50
     # Four computers at once: three share the interface tests, one builds, installs and updates.
     strategy: { fail-fast: false, matrix: { part: [pages, helper, media, installer] } }
@@ -22,7 +22,7 @@ jobs:
       - run: node test/vault-unit.js
       - run: node build/make-listen.mjs
       - name: A talking file for the notes tests
-        if: matrix.part == 'media' || inputs.only
+        if: runner.os == 'Windows' && (matrix.part == 'media' || inputs.only)
         shell: powershell
         run: |
           Add-Type -AssemblyName System.Speech
@@ -50,6 +50,7 @@ jobs:
             node test/all.mjs incog leave || ok=1
             node test/all.mjs ai ai2 stay || ok=1
             node test/all.mjs pics || ok=1
+            node test/all.mjs clip || ok=1
             node test/all.mjs drag drag2 scroll nap accounts choose || ok=1
             node test/all.mjs docs docs2 office || ok=1 ;;
           media)

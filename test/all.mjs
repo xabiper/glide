@@ -1,7 +1,7 @@
 // Runs step files side by side, each in a fresh profile, muted.   node test/all.mjs [names…]
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module';
 const root = path.resolve(import.meta.dirname, '..'), electron = createRequire(import.meta.url)('electron'), LIMIT = +process.env.LIMIT || 80;
-const names = process.argv.slice(2).length ? process.argv.slice(2) : ['core', 'core2', 'foot', 'away', 'ov', 'priv', 'incog', 'leave', 'quit', 'worlds', 'themes', 'fx', 'pill', 'ai', 'ai2', 'duo', 'duo2', 'effort', 'who', 'drag', 'drag2', 'scroll', 'docs', 'docs2', 'office', 'nap', 'skins', 'glass', 'glass2', 'glass3', 'choose', 'radio', 'stay', 'pics', 'accounts', 'vault', 'sounds', 'focus', 'snip', 'playing', 'music', 'mini', 'songtab', 'ytacct', 'notes', 'notes2', ...(process.env.TALK ? ['hear'] : [])];
+const names = process.argv.slice(2).length ? process.argv.slice(2) : ['core', 'core2', 'foot', 'away', 'ov', 'priv', 'incog', 'leave', 'quit', 'worlds', 'themes', 'fx', 'pill', 'ai', 'ai2', 'duo', 'duo2', 'effort', 'who', 'drag', 'drag2', 'scroll', 'docs', 'docs2', 'office', 'nap', 'skins', 'glass', 'glass2', 'glass3', 'choose', 'radio', 'stay', 'pics', 'clip', 'accounts', 'vault', 'sounds', 'focus', 'snip', 'playing', 'music', 'mini', 'songtab', 'ytacct', 'notes', 'notes2', ...(process.env.TALK ? ['hear'] : [])];
 const run = process.env.RUN || path.join(os.tmpdir(), 'glide-t-' + Date.now()); let bad = 0;
 // An app that never says a word didn't start, which happens now and then on a busy test machine. It gets one more try, and that is reported.
 const run1 = (n, again) => new Promise(done => {
