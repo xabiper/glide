@@ -30,19 +30,24 @@ function parse(text) {
   return out.filter((b, i) => b.text || !(out[i - 1] && out[i - 1].k !== 'p' || out[i + 1] && out[i + 1].k !== 'p' || out[i - 1] && !out[i - 1].text)); // no empty lines around headings and lists
 }
 
-class Pen { // everything that touches the keyboard of one page
-  constructor({ C, drive, stopped }) { Object.assign(this, { C, drive, stopped }); }
+const hands = require('./hands');
+class Pen { // everything that touches the keyboard of one page. It borrows the keyboard for each stroke and gives it straight back, see hands.js
+  constructor({ C, drive, stopped, tab }) { Object.assign(this, { C, drive, stopped, tab }); }
+  async hold(f) { this.check(); await hands.take(this.C.wc, this.tab); try { this.check(); return await f(); } finally { await hands.give(); } }
+  key(s, session) { hands.mine(s); return this.C.send('Input.dispatchKeyEvent', s, session); }
   check() { if (this.stopped()) { const e = new Error('The person pressed stop.'); e.told = true; throw e; } if (this.C.wc.isDestroyed()) throw new Error('The page was closed.'); this.drive(this.C.wc); }
-  async press(keys, times = 1) { const k = typeof keys === 'string' ? chord(keys) : keys; for (let i = 0; i < times; i++) { this.check(); for (const s of strokes(k)) await this.C.send('Input.dispatchKeyEvent', s); if (times > 1) await wait(12); } }
+  async press(keys, times = 1) { const k = typeof keys === 'string' ? chord(keys) : keys; return this.hold(async () => { for (let i = 0; i < times; i++) { this.check(); await hands.breathe(this.C.wc, this.tab); for (let go = 0; go < 3; go++) { for (const s of strokes(k)) await this.key(s); if (!hands.missed()) break; await hands.breathe(this.C.wc, this.tab); } if (times > 1) await wait(12); } }); }
   async type(text) { // letter by letter. A few are on their way at once, always in order
-    let going = [], n = 0; const push = p => { p.catch(() => {}); going.push(p); };
-    for (const { segment: ch } of new Intl.Segmenter().segment(text)) {
-      if (ch.length > 1) push(this.C.send('Input.insertText', { text: ch })); else for (const s of strokes({ ch, mods: new Set() })) push(this.C.send('Input.dispatchKeyEvent', s));
-      if (++n % 8 === 0) { await Promise.all(going); going = []; this.check(); await wait(6); }
-    } await Promise.all(going);
+    return this.hold(async () => {
+      const all = [...new Intl.Segmenter().segment(text)].map(s => s.segment), send = l => { const going = []; for (const ch of l) if (ch.length > 1) going.push(this.C.send('Input.insertText', { text: ch })); else for (const s of strokes({ ch, mods: new Set() })) going.push(this.key(s)); for (const p of going) p.catch(() => {}); return Promise.all(going); };
+      for (let i = 0; i < all.length; i += 8) {
+        let l = all.slice(i, i + 8); for (let go = 0; l.length && go < 6; go++) { this.check(); await hands.breathe(this.C.wc, this.tab); await send(l); const n = hands.missed(); l = n ? l.slice(-n) : []; } // the last few didn't get there, because the person clicked somewhere else: once more
+        await wait(6);
+      }
+    });
   }
-  async insert(text, session) { this.check(); await this.C.send('Input.insertText', { text }, session); }
-  async click(x, y, { count = 1, button = 'left', shift = false } = {}) { this.check(); const o = { x, y, button, modifiers: shift ? 8 : 0 }; await this.C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); for (let i = 1; i <= count; i++) { await this.C.send('Input.dispatchMouseEvent', { ...o, type: 'mousePressed', buttons: button === 'right' ? 2 : 1, clickCount: i }); await wait(24); await this.C.send('Input.dispatchMouseEvent', { ...o, type: 'mouseReleased', buttons: 0, clickCount: i }); } await wait(90); }
+  async insert(text, session) { return this.hold(() => session ? this.C.send('Input.insertText', { text }, session) : this.C.wc.insertText(text)); }
+  async click(x, y, { count = 1, button = 'left', shift = false } = {}) { return this.hold(async () => { const o = { x, y, button, modifiers: shift ? 8 : 0 }; await this.C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); for (let i = 1; i <= count; i++) { await this.C.send('Input.dispatchMouseEvent', { ...o, type: 'mousePressed', buttons: button === 'right' ? 2 : 1, clickCount: i }); await wait(24); await this.C.send('Input.dispatchMouseEvent', { ...o, type: 'mouseReleased', buttons: 0, clickCount: i }); } }).then(() => wait(90)); }
 }
 
 // Writes the parsed lines at the cursor. see(): the line the cursor is in, or null when the page can't tell (Google Docs).

@@ -24,7 +24,7 @@ const HONEST_UA = app.userAgentFallback.replace(/\sglide\/\S+/gi, ''); // still 
 require('./music-account').own.ua = HONEST_UA;
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
-const clip = require('./clip');
+const clip = require('./clip'), hands = require('./hands');
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
 const OFFICE = require('./office-look');
 const { dress, siteOf } = require('./skins');
@@ -193,13 +193,14 @@ function keySounds(wc, find) {
   // Looked up on every press, never remembered, so moving into a password box counts from its first key. No answer in time: some key, unnamed.
   let typing = false; const downs = new Map(), where = () => new Promise(done => { setTimeout(() => done(typing && 2), 60); (wc.focusedFrame || wc.mainFrame).executeJavaScript(TEXTBOX).then(y => { typing = !!y; done(y); }, () => done(typing && 2)); });
   wc.on('before-input-event', async (_e, i) => {
-    if (!settings.keys || i.isAutoRepeat || i.meta || i.control || !/^key(Down|Up)$/.test(i.type)) return; if (!SOUNDS_FOR.test(i.code) && i.key?.length !== 1) return;
+    if (hands.replaying) return; if (!settings.keys || i.isAutoRepeat || i.meta || i.control || !/^key(Down|Up)$/.test(i.type)) return; if (!SOUNDS_FOR.test(i.code) && i.key?.length !== 1) return;
     const up = i.type === 'keyUp'; let y; if (up) { y = await downs.get(i.code); downs.delete(i.code); } else { const w = where(); downs.set(i.code, w); y = await w; } // letting go follows what the press was
     const s = y && find(); if (s && !s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'key', code: y === 2 ? '' : i.code, up });
   });
 }
 
 function wirePage(wc, shellId) {
+  wc.on('before-input-event', (e, i) => { hands.key(wc, e, i); }); // first of all: is it the person's key, or the assistant's?
   const songs = music.isPlayer(wc); if (!songs && !shells.get(shellId)?.isPrivate) accounts.watch(wc, a => tell(wc.id, { type: 'account', ...a }));
   // What the page's own scripts see. Changing it while something loads makes Chromium load the page before it again, which threw away the step from Google's
   // account picker back to the site. So it waits for a quiet moment. The requests themselves always say the right thing, see onBeforeSendHeaders.
@@ -303,7 +304,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
       : { titleBarStyle: 'hidden', backgroundColor: isPrivate ? '#17151c' : nativeTheme.shouldUseDarkColors ? '#1b2a36' : '#e4edf5' }), // Windows: our own buttons in the sidebar
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true, spellcheck: false, additionalArguments: [`--glide-partition=${partition}`, `--glide-private=${isPrivate ? 1 : 0}`, `--glide-test=${process.env.GLIDE_TEST ? 1 : 0}`] },
   });
-  const wc = win.webContents, wid = wc.id;
+  const wc = win.webContents, wid = wc.id; if (!isPrivate) wc.on('before-input-event', (e, i) => { hands.key(wc, e, i); });
   shells.set(wid, { win, partition, isPrivate, urls: isWeb(url) ? [url] : [] }); if (isPrivate) night(wc);
   if (!MAC) { win.setMenuBarVisibility(false); for (const [n, on] of [['maximize', true], ['unmaximize', false]]) win.on(n, () => wc.send('ev', { type: 'maximized', on })); }
   if (b.max && !test) win.maximize();
@@ -454,12 +455,12 @@ handle('print', (s, id) => guestOf(s, id)?.print());
 /* ---------- passwords (see vault.js) ---------- */
 const TESTING = process.env.GLIDE_TEST && !app.isPackaged, vault = new Vault({ file: F('vault.json'), safe: safeStorage });
 Object.defineProperty(vault, 'touch', TESTING ? { value: null, writable: true } : { get: () => MAC && systemPreferences.canPromptTouchID() ? () => systemPreferences.promptTouchID('open your passwords') : null });
-const entered = new Map(), names = new Map(), questions = new Map(), strong = new Map(); let qSeq = 0, bin = null; // what was typed waits here, in memory only, until the answer to "Save it?"
+const entered = new Map(), names = new Map(), questions = new Map(), strong = new Map(); const waved = new Set(), sameOne = p => require('crypto').createHash('sha256').update([p.site.base, p.user, p.password].join('\n')).digest('hex'); let qSeq = 0, bin = null; // waved: passwords they pressed X on. Not asked about again until Glide starts anew // what was typed waits here, in memory only, until the answer to "Save it?"
 const vaultSays = m => { for (const s of shells.values()) if (!s.isPrivate && !s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'vault', ...m }); };
 const lockVault = () => { if (vault.lock()) { bin = null; strong.clear(); vaultSays({ what: 'state' }); } };
 const wakeVault = () => vault.key || vault.f?.how === 'none' && vault.unlock().then(r => r.ok); // nothing to ask for
 async function settle(id) { // the sign-in box is gone, so it probably worked
-  const p = entered.get(id); entered.delete(id); if (!p || Date.now() - p.at > 9e4 || vault.isNever(p.url)) return; let is = 'new', was = ''; await wakeVault();
+  const p = entered.get(id); entered.delete(id); if (!p || Date.now() - p.at > 9e4 || vault.isNever(p.url) || waved.has(sameOne(p))) return; let is = 'new', was = ''; await wakeVault();
   if (vault.key) { const own = strong.get(p.password), x = own && vault.box.items.find(y => y.id === own); if (x) { strong.delete(p.password); if (p.user && !x.user) vault.save({ ...x, url: undefined, user: p.user }); return vaultSays({ what: 'state' }); } const c = vault.compare(p.url, p.user, p.password); if (c.is === 'same') return; is = c.is; p.entry = c.id; was = c.user || ''; }
   for (const [k, q] of questions) if (Date.now() - q.at > 6e5) questions.delete(k); questions.set(++qSeq, p); tell(id, { type: 'vault', what: 'ask', ask: qSeq, host: p.site.host, user: p.user || was, len: p.password.length, is });
 }
@@ -479,7 +480,7 @@ const vaultOps = {
   fill: (s, a) => { const wc = guestOf(s, a.wcId); if (!wc) return; const url = wc.mainFrame.url, x = vault.give(a.id, url); wc.focus(); wc.mainFrame.send('vault-fill', { ...x, from: new URL(url).origin }); return true; },
   strong: (s, a) => { const wc = guestOf(s, a.wcId); if (!wc) return; const url = wc.mainFrame.url, user = String(a.user || '').slice(0, 300), password = generate({ length: a.max >= 8 ? Math.min(20, a.max) : 20 }), old = user && vault.match(url).find(m => m.exact && m.user.toLowerCase() === user.toLowerCase()); vault.need(); strong.set(password, old ? vault.save({ ...vault.find(old.id), url: undefined, password }) : vault.save({ url: new URL(url).origin, user, password })); wc.focus(); wc.mainFrame.send('vault-fill', { user: '', password, fresh: true, from: new URL(url).origin }); return true; }, // saved before it is used, so it can't get lost
   keep: (_s, a) => { const p = questions.get(a.ask); if (!p) throw new Error('That took too long. Sign in again and I’ll ask again.'); const c = vault.compare(p.url, a.user, p.password); if (c.is !== 'same') vault.save(c.is === 'update' ? { ...vault.find(c.id), url: undefined, user: a.user || c.user, password: p.password } : { url: p.site.origin, user: a.user, password: p.password }); questions.delete(a.ask); return c.is; },
-  drop: (_s, a) => { const p = questions.get(a.ask); questions.delete(a.ask); if (p && a.never) vault.never(p.url); },
+  drop: (_s, a) => { const p = questions.get(a.ask); questions.delete(a.ask); if (p && a.never) vault.never(p.url); else if (p && a.waved) waved.add(sameOne(p)); },
   copy: async (_s, a) => { const x = vault.find(a.id); if (a.what !== 'user') await clip.secret(x.password); else if (!clip.OFF) await clipboard.writeText(x.user); return true; },
 };
 const CHANGES = new Set(['create', 'unlock', 'save', 'remove', 'undo', 'strong', 'keep', 'reset', 'change']);
@@ -520,10 +521,11 @@ assistant.start({
   paste: (wc, img) => clip.paste(wc, img),
 });
 const ASSIST = {
-  info: () => assistant.info(), send: o => assistant.send(o), stop: () => assistant.stop(), answer: a => assistant.answer(a.id, a.ok, a.always), reset: () => assistant.reset(), use: u => assistant.setUse(u), memory: m => assistant.setMemory(m),
+  info: () => assistant.info(), send: o => assistant.send(o), stop: () => assistant.stop(), answer: a => assistant.answer(a.id, a.ok, a.always), reset: () => assistant.reset(), lost: () => hands.lost(), use: u => assistant.setUse(u), memory: m => assistant.setMemory(m),
   reply: a => { uiCalls.get(a.id)?.(a.r); }, loadChats: () => readJSON('assistant/chats.json', []), keepFile: a => assistant.file.keep(a), saveFile: id => assistant.file.save(id), dropFiles: ids => assistant.file.drop(ids), getFile: id => assistant.file.get(id), dragFile: async (id, s) => { const f = assistant.file.out(id); if (!f) return; const i = nativeImage.createFromPath(f), icon = i.isEmpty() ? await app.getFileIcon(f) : i.resize({ width: 96 }); if (!process.env.GLIDE_TEST) s.win.webContents.startDrag({ file: f, icon }); }, copyFile: async id => { const i = assistant.file.image(id); if (!i) return false; await copyPicture(i); return true; }, saveChats: c => { fs.mkdirSync(F('assistant'), { recursive: true }); writeJSON('assistant/chats.json', c); },
 };
 handle('assist', (s, op, a) => { if (s.isPrivate || !Object.hasOwn(ASSIST, op)) throw new Error('not allowed'); return ASSIST[op](a, s); });
+hands.start({ ui: (n, a) => assistant.host().ui(n, a), spot: (wc, how) => assistant.inPage(wc, how === 'keep' ? 'keep()' : 'putBack()'), place: g => { const s = mainShell(); return !s ? null : g.place === 'page' ? guestOf(s, g.at) : s.win.webContents; } });
 notes.start(m => mainShell()?.win.webContents.send('ev', m));
 const NOTES = {
   begin(o, s) { const wc = guestOf(s, o.wcId); if (!wc) throw new Error('no page'); notes.begin({ wc, id: String(o.id), hear: !!o.hear, from: Number.isFinite(o.from) ? o.from : null, to: Number.isFinite(o.to) ? o.to : null }).catch(e => console.error('notes:', e.message)); }, finish: () => notes.finish(), drop: () => notes.drop(), write: o => notes.write(o), cancel: () => notes.cancel(), pdf: o => notes.pdf(o),

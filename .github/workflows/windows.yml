@@ -48,7 +48,7 @@ jobs:
             node test/all.mjs duo duo2 || ok=1
             node test/all.mjs effort who quit || ok=1
             node test/all.mjs incog leave || ok=1
-            node test/all.mjs ai ai2 stay || ok=1
+            node test/all.mjs ai ai2 stay hands || ok=1
             node test/all.mjs pics || ok=1
             node test/all.mjs clip || ok=1
             node test/all.mjs drag drag2 scroll nap accounts choose || ok=1

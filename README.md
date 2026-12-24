@@ -44,6 +44,8 @@ Press ⌘J (Ctrl+J on Windows). It can open and read sites, search, fill things 
 
 With both, Glide picks who answers and how hard it thinks (or set the effort yourself: Quick, Balanced or Deep, under the text box): Claude for quick jobs, reading, writing and research, Codex for code, the terminal and tables of data. If one is used up or unavailable, the other takes over, and either can pass a job on when it turns out to be harder than it looked. Each answer shows who wrote it. To choose yourself, set Who answers to Claude or Codex, right above the effort. Say “use Codex” or “ask Claude” to choose for one message, or switch one off in the + menu. Codex runs without its own terminal, file access or plugins, so it can only use Glide's tools, which ask first.
 
+It has a hand and a cursor of its own, so you can keep typing or use another tab while it works. When you say something like “click on this text box”, it puts your own typing cursor there instead.
+
 Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. It isn't available in incognito.
 
 It can write in documents too: Word, OneNote, Google Docs, Notion and other editors. It types like a person, keeps what is there, and makes headings, lists and bold text. It also fills in forms and spreadsheets, uses keyboard shortcuts, and checks whether what it did worked. For schoolwork it helps and gives feedback, but it doesn't write the assignment.
@@ -67,7 +69,7 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 
 ## Music
 
-Open `glide://music`, press Music on a new tab, or type `/music` in the assistant. Search any song, artist or album, like songs, make your own albums, and keep listening in the sidebar while you do something else. A tiny player sits above your spaces: it opens Music the first time, and carries on with your last song after that. The assistant can do all of it too: "play something by Coldplay", "skip", "make an album called gym with these".
+Press Music on a new tab or Home (it's the first bookmark there), open `glide://music`, or type `/music` in the assistant. Search any song, artist or album, like songs, make your own albums, and keep listening in the sidebar while you do something else. A tiny player sits above your spaces: it opens Music the first time, and carries on with your last song after that. The assistant can do all of it too: "play something by Coldplay", "skip", "make an album called gym with these".
 
 Names, covers and charts come from Apple's public catalogue. Full songs play on YouTube Music's own page, out of sight, and the tiny player in the sidebar controls them. No tab opens. You get the plain song, not the music video. When you do want the video, press **Watch the music video**, search for something like "yellow official video", or ask the assistant. YouTube Music can show ads, and the tiny player says so. When YouTube lets you skip one, a **Skip ad** button shows up there, and **⌥S** (**Alt+S** on Windows) presses it from any tab. Ads play at half your music volume. If you'd rather have a small YouTube player in the sidebar, turn on **Settings > Look > YouTube's little player**. Songs artists share on Audius play from there. Glide doesn't download music.
 

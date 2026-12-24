@@ -13,7 +13,7 @@ async function connect(wc) {
   C.hear = (_e, m, q, s) => { if (m === 'Target.attachedToTarget') { if (q.targetInfo.type !== 'iframe') return; C.kids.set(q.sessionId, { frame: q.targetInfo.targetId, parent: s || '' }); auto(q.sessionId); } if (m === 'Target.detachedFromTarget') C.kids.delete(q.sessionId); };
   dbg.on('message', C.hear); C.gone = () => open.delete(wc.id); dbg.once('detach', C.gone); wc.once('destroyed', C.gone); open.set(wc.id, C); await auto(); await wait(60); return C;
 }
-function close(id) { for (const [k, C] of [...open]) if (id === undefined || k === id) { open.delete(k); try { C.dbg.off('message', C.hear); C.dbg.off('detach', C.gone); if (C.mine && C.dbg.isAttached()) C.dbg.detach(); } catch { /* already gone */ } } }
+function close(id) { for (const [k, C] of [...open]) if (id === undefined || k === id) { open.delete(k); try { if (!C.mine && C.dbg.isAttached()) C.dbg.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {}); C.dbg.off('message', C.hear); C.dbg.off('detach', C.gone); if (C.mine && C.dbg.isAttached()) C.dbg.detach(); } catch { /* already gone */ } } }
 
 // Every frame below the page: where it is on the page, how big, and a way to run the page helper in it. The page itself is not in the list.
 async function list(wc) {
@@ -55,4 +55,6 @@ async function inputs(wc) {
   } catch { /* that frame went away */ }
   return { C, l };
 }
-module.exports = { connect, close, list, inputs };
+// The page and everything in it behaves as if it had the person's attention, so its menus stay open and its boxes take text while they do something else.
+const awake = C => Promise.all(['', ...C.kids.keys()].map(s => C.send('Emulation.setFocusEmulationEnabled', { enabled: true }, s).catch(() => {})));
+module.exports = { connect, close, list, inputs, awake };

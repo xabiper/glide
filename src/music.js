@@ -82,23 +82,27 @@ function eyes() { // the window that looks things up
   }
   clearTimeout(rest); return looker.webContents;
 }
-async function ask(s) {
-  const wc = eyes(), q = `${s.by} ${s.t}`.slice(0, 160), end = Date.now() + 13000; let bad = ''; wc.loadURL(`${HOSTS.results}?q=${encodeURIComponent(q)}&hl=en`).catch(e => { if (/ERR_(INTERNET|NAME|NETWORK|CONNECTION|ADDRESS|TIMED)/.test(e.message)) bad = 'offline'; });
-  const run = c => Promise.race([wc.executeJavaScript(c).catch(() => null), wait(1500).then(() => null)]), up = () => { const u = wc.isDestroyed() ? '' : wc.getURL(); if (/consent\.(youtube|google)/.test(u)) bad = 'consent'; if (/google\.com\/sorry/.test(u)) bad = 'robot'; return !bad && !wc.isDestroyed() && Date.now() < end; };
-  const list = async name => { let hit = false, was = ''; while (up()) { await wait(110); if (!wc.getURL().startsWith(HOSTS.results)) continue; if (!hit) { hit = await run(CHIP(name)); continue; } const r = await run(LOOK); if (r?.of !== name) continue; const k = r.l.map(x => x.u).join(); if (k === was) return r.l.map(rowOf).filter(x => x.id); was = k; } return []; };
+// Lookups wait for each other. A song the person picks right now doesn't wait: whatever is being looked up for something else stops.
+const jobs = new Set(), job = key => { const j = { key, stop: false }; jobs.add(j); return j; };
+async function ask(s, me) {
+  if (me.stop) return { error: 'stopped' };
+  const wc = eyes(), q = `${s.by} ${s.t}`.slice(0, 160), end = Date.now() + 32000; let bad = '', seen = 0, late = false; /* a busy computer or slow internet can need long for this page */ wc.loadURL(`${HOSTS.results}?q=${encodeURIComponent(q)}&hl=en`).catch(e => { if (/ERR_(INTERNET|NAME|NETWORK|CONNECTION|ADDRESS|TIMED)/.test(e.message)) bad = 'offline'; });
+  const run = c => Promise.race([wc.executeJavaScript(c).catch(() => null), wait(1500).then(() => null)]), up = () => { const u = wc.isDestroyed() ? '' : wc.getURL(); if (/consent\.(youtube|google)/.test(u)) bad = 'consent'; if (/google\.com\/sorry/.test(u)) bad = 'robot'; return !bad && !me.stop && !wc.isDestroyed() && Date.now() < end; };
+  const list = async name => { let hit = 0, was = ''; while (up()) { await wait(110); if (!wc.getURL().startsWith(HOSTS.results)) continue; if (hit && Date.now() - hit > 14000) { late = true; return []; }
+    if (!hit) { if (await run(CHIP(name))) hit = Date.now(); else if (!seen) { if (await run(`!!document.querySelector('ytmusic-chip-cloud-chip-renderer')`)) seen = Date.now(); } else if (Date.now() - seen > 4000) return []; /* it answered, and has none of these */ continue; } const r = await run(LOOK); if (r?.of !== name) continue; const k = r.l.map(x => x.u).join(); if (k === was) return r.l.map(rowOf).filter(x => x.id); was = k; } late = true; return []; };
   const best = (l, f) => l.map(x => ({ ...x, n: f(s, x) })).filter(x => x.n >= 5).sort((a, b) => b.n - a.n).slice(0, 5); let l = [], any = false;
   if (s.clip) { const v = await list('Videos'); any = v.length > 0; l = best(v, film); }
   else { const a = await list('Songs'); any = a.length > 0; l = best(a, rate); if (!l.length && up()) { const v = await list('Videos'); any ||= v.length > 0; l = best(v, rate); l = [...l.filter(x => x.k !== 'OMV'), ...l.filter(x => x.k === 'OMV')]; } } // the music video only when there is nothing else at all
-  rest = setTimeout(shut, 45e3); return any ? { list: l } : { error: bad || 'none' };
+  rest = setTimeout(shut, 45e3); return me.stop && !l.length ? { error: 'stopped' } : l.length || any && !late ? { list: l } : { error: bad || (late ? 'slow' : 'none') };
 }
 // ---------- what goes with this song? ----------
 // YouTube Music has a list for every song of what goes with it. Glide reads that list signed out, in the same window it looks songs up in, so it is about the song and never about the person.
 // One song's list wanders a bit, so the lists of its first two neighbours are read too: what is on more than one of them comes first. For an album, the lists of a few of its songs do that.
 const NEXT = `[...document.querySelectorAll('ytmusic-player-queue ytmusic-player-queue-item')].slice(0,60).map(e=>{const d=e.data||{},x=c=>(e.querySelector(c)?.textContent||'').trim();return{id:d.videoId||'',t:x('.song-title').slice(0,200),by:x('.byline').split('•')[0].trim().slice(0,200),d:x('.duration'),k:(/MUSIC_VIDEO_TYPE_(\\w+)/.exec(JSON.stringify(d))||[])[1]||'',art:d.thumbnail?.thumbnails?.at(-1)?.url||''}})`;
 const mates = new Map();
-async function around(id) { // the list that goes with one song
-  if (mates.has(id)) return mates.get(id); const wc = eyes(), end = Date.now() + 12000; let l = [], was = -1; wc.loadURL(`${HOSTS.watch}${id}&list=RDAMVM${id}&hl=en`).catch(() => {});
-  while (Date.now() < end && !wc.isDestroyed()) { await wait(150); const u = wc.getURL(); if (/consent\.(youtube|google)|google\.com\/sorry/.test(u)) break; if (!u.includes(id)) continue; const r = await Promise.race([wc.executeJavaScript(NEXT).catch(() => null), wait(1500).then(() => null)]); if (r?.length > 3 && r[0].id === id && r.length === was) { l = r; break; } was = r?.length; }
+async function around(id, me) { // the list that goes with one song
+  if (mates.has(id)) return mates.get(id); if (me.stop) return []; const wc = eyes(), end = Date.now() + 12000; let l = [], was = -1; wc.loadURL(`${HOSTS.watch}${id}&list=RDAMVM${id}&hl=en`).catch(() => {});
+  while (Date.now() < end && !me.stop && !wc.isDestroyed()) { await wait(150); const u = wc.getURL(); if (/consent\.(youtube|google)|google\.com\/sorry/.test(u)) break; if (!u.includes(id)) continue; const r = await Promise.race([wc.executeJavaScript(NEXT).catch(() => null), wait(1500).then(() => null)]); if (r?.length > 3 && r[0].id === id && r.length === was) { l = r; break; } was = r?.length; }
   if (!wc.isDestroyed()) wc.loadURL('about:blank').catch(() => {}); rest = setTimeout(shut, 45e3); l = l.filter(x => /^[\w-]{11}$/.test(x.id) && x.t && x.by && x.id !== id); if (l.length) { mates.set(id, l); if (mates.size > 60) mates.delete(mates.keys().next().value); } return l;
 }
 const same = (a, b) => core(a.t) === core(b.t); // the same song, whoever sings it
@@ -110,8 +114,8 @@ function blend(lists, have, n = 14) { // lists: what goes with each song. Shared
 const tune = x => ({ id: 'y' + x.id, t: S(x.t), by: S(x.by), byId: 0, al: '', alId: 0, art: web(x.art).replace(/=w\d+-h\d+/, '=w400-h400'), d: secs(x.d), pre: '', ex: false });
 async function similar(o, quiet) { // -> { songs }
   const pick = l => (Array.isArray(l) ? l : []).filter(s => s && typeof s.t === 'string' && typeof s.by === 'string'), seeds = pick(o?.seeds).slice(0, 3), have = pick(o?.have).slice(-300); if (!seeds.length) return { songs: [] };
-  const ids = []; for (const s of seeds) { const r = await find({ ...s, clip: false, own: false, free: false, noads: false }, quiet).catch(() => null); if (r?.videos?.[0]) ids.push(r.videos[0]); } if (!ids.length) return { songs: [] };
-  const go = line.then(async () => { const l = []; for (const id of ids) l.push(await around(id)); if (ids.length === 1) for (const x of blend([l[0]], have, 2)) l.push(await around(x.id)); return blend(l.filter(x => x.length), [...have, ...seeds]); }); line = go.catch(() => {}); return { songs: (await go).map(tune) };
+  const ids = []; const me = job('similar'); try { for (const s of seeds) { if (me.stop) break; const r = await find({ ...s, now: false, clip: false, own: false, free: false, noads: false }, quiet).catch(() => null); if (r?.videos?.[0]) ids.push(r.videos[0]); } if (me.stop || !ids.length) return { songs: [], stopped: me.stop };
+  const go = line.then(async () => { const l = []; for (const id of ids) l.push(await around(id, me)); if (ids.length === 1) for (const x of blend([l[0]], have, 2)) l.push(await around(x.id, me)); return blend(l.filter(x => x.length), [...have, ...seeds]); }); line = go.catch(() => {}); const l = await go; return { songs: me.stop ? [] : l.map(tune), stopped: me.stop }; } finally { jobs.delete(me); }
 }
 // Without YouTube: only when the artist's own Audius page has the song.
 async function gratis(s) {
@@ -122,7 +126,7 @@ const stream = id => `${HOSTS.audius}/v1/tracks/${encodeURIComponent(String(id).
 async function find(s, quiet) { // -> { videos: [ids] } or { audio: url }
   if (s.own) return quiet || !files.has(s.id) ? { error: 'gone' } : { audio: MINE + s.id }; if (s.noads && !s.free) return gratis(s); if (s.free) return { audio: stream(s.id) }; if (!s.clip && /^y[\w-]{11}$/.test(s.id)) return { videos: [s.id.slice(1)], watch: HOSTS.watch }; // from a list of what goes with a song: it is already known which one it is
   const key = plain(s.by) + '|' + plain(s.t) + '|' + Math.round((s.d || 0) / 5) + (s.clip ? '|v' : '|s'), m = quiet ? hushed : memory(); if (m.has(key)) return { videos: m.get(key), watch: HOSTS.watch };
-  const mine = line.then(() => m.has(key) ? { list: m.get(key).map(id => ({ id })) } : ask(s)); line = mine.catch(() => {}); const r = await mine; if (r.error) return r; const v = r.list.map(x => x.id); if (!v.length) return { error: 'none' };
+  if (s.now) for (const j of jobs) if (j.key !== key) j.stop = true; const me = job(key), mine = line.then(() => m.has(key) ? { list: m.get(key).map(id => ({ id })) } : ask(s, me)); line = mine.catch(() => {}); let r; try { r = await mine; } finally { jobs.delete(me); } if (r.error) return r; const v = r.list.map(x => x.id); if (!v.length) return { error: 'none' };
   m.set(key, v); if (m.size > 2000) m.delete(m.keys().next().value); if (!quiet) try { fs.writeFileSync(file('music-videos.json.tmp'), JSON.stringify(Object.fromEntries(m))); fs.renameSync(file('music-videos.json.tmp'), file('music-videos.json')); } catch { /* it will be looked up again */ } return { videos: v, watch: HOSTS.watch };
 }
 

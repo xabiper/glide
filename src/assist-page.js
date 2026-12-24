@@ -68,6 +68,10 @@ module.exports = `(() => {
     // The line the cursor is in.
     line() { const a = deep(); if (a?.tagName === 'TEXTAREA') { const v = a.value, i = a.selectionStart; return { text: v.slice(v.lastIndexOf('\\n', i - 1) + 1, v.indexOf('\\n', i) < 0 ? undefined : v.indexOf('\\n', i)), plain: true }; } const e = lineOf(); if (!e) return null; let t = clean(e.isContentEditable && e.querySelector(LINE) ? '' : (e.innerText || '').replace(/[\\u200b\\ufeff]/g, '')); return { text: t.slice(0, 400), list: inList(e), heading: !!e.closest?.('h1,h2,h3,h4,h5,h6,[role=heading]') || !!e.querySelector?.('[role=heading]'), editable: !!e.isContentEditable }; },
     takesKeys: () => !!document.querySelector('[contenteditable=true]'),
+    // Where the person was in this page, to put them back after something else in it was used.
+    keep() { const e = deep(); if (!e || e === document.body) { globalThis.__spot = null; return false; } const s = getSelection(); globalThis.__spot = { e, r: e.isContentEditable && s.rangeCount ? s.getRangeAt(0).cloneRange() : null }; return true; },
+    putBack() { const k = globalThis.__spot; if (!k?.e.isConnected || deep() === k.e) return false; k.e.focus({ preventScroll: true }); if (k.r) { const s = getSelection(); s.removeAllRanges(); s.addRange(k.r); } return true; },
+    caret(ref) { const e = get(ref); if (!e) return false; if (deep() !== e && (e.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.tagName))) e.focus({ preventScroll: true }); return true; },
     wake() { const a = deep(); if (!a || a === document.body && !a.isContentEditable || /^(IFRAME|HTML)$/.test(a.tagName)) return false; window.focus(); a.focus({ preventScroll: true }); return true; }, // where the cursor was, inside a frame
     grab() { const e = document.querySelector('[contenteditable=true]') || document.body; window.focus(); e.focus(); return true; },
     namebox() { const e = document.querySelector('#t-name-box,[id*=NameBox] input,input[id*=NameBox],input[aria-label*="name box" i]'); return e && seen(e) ? idOf(e) : 0; },
