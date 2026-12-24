@@ -151,7 +151,7 @@ async function paper(html) { // any text as a PDF
   const win = new BrowserWindow({ show: false, webPreferences: { session: session.fromPartition('glide-paper'), sandbox: true, javascript: false } });
   try {
     const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style>${String(html).slice(0, 2e6)}`, tmp = path.join(app.getPath('temp'), `glide-paper-${process.pid}-${Date.now()}.html`);
-    fs.writeFileSync(tmp, doc, { mode: 0o600 }); try { await win.loadFile(tmp); const print = () => win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: .75, bottom: .75, left: .8, right: .8 } }); let pdf; for (let i = 0; !pdf; i++) try { pdf = await print(); } catch (e) { if (i > 2) throw e; await new Promise(r => setTimeout(r, 400 * (i + 1))); } /* a busy Windows computer sometimes refuses the first time */ return pdf; } finally { fs.rmSync(tmp, { force: true }); }
+    fs.writeFileSync(tmp, doc, { mode: 0o600 }); try { await require('./page')(win, tmp); const print = () => win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: .75, bottom: .75, left: .8, right: .8 } }); let pdf; for (let i = 0; !pdf; i++) try { pdf = await print(); } catch (e) { if (i > 2) throw e; await new Promise(r => setTimeout(r, 400 * (i + 1))); } /* a busy Windows computer sometimes refuses the first time */ return pdf; } finally { fs.rmSync(tmp, { force: true }); }
   } finally { win.destroy(); }
 }
 
