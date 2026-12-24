@@ -10,7 +10,7 @@ jobs:
     runs-on: ${{ inputs.computer || 'windows-latest' }}
     timeout-minutes: 50
     # Four computers at once: three share the interface tests, one builds, installs and updates.
-    strategy: { fail-fast: false, matrix: { part: [pages, helper, media, installer] } }
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.only && '[\"pages\"]' || '[\"pages\",\"helper\",\"media\",\"installer\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
