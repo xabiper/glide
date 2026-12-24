@@ -203,7 +203,12 @@ func run(_ op: String, _ a: J) throws -> J {
     guard let id = a["app"] as? String, let u = onMain({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) }) else { throw Oops("That app isn't on this computer.") }; if deny.contains(id.lowercased()) { throw Oops("closed: \(u.deletingPathExtension().lastPathComponent)") }
     let c = NSWorkspace.OpenConfiguration(); c.activates = true; let s = DispatchSemaphore(value: 0); nonisolated(unsafe) var got: NSRunningApplication?, bad: Error?; let done: @Sendable (NSRunningApplication?, Error?) -> Void = { r, e in got = r; bad = e; s.signal() }
     onMain { NSWorkspace.shared.openApplication(at: u, configuration: c, completionHandler: done) }; if s.wait(timeout: .now() + 20) == .timedOut { throw Oops("It didn't open in time.") }; if let bad { throw Oops(bad.localizedDescription) }
-    if let got { bring(got); for _ in 0..<30 { if mainWindow(appEl(got.processIdentifier)) != nil { break }; nap(100) }; return about(got) }; return [:]
+    guard let got else { return [:] }; let end = Date().addingTimeInterval(12); var again = 0
+    // the first start of an app can take a while: wait for its window, and ask again if another app stayed in front
+    while Date() < end { if halted { throw Oops("stopped") }; let there = got.isFinishedLaunching && mainWindow(appEl(got.processIdentifier)) != nil, first = front()?.processIdentifier == got.processIdentifier; if there && first { break }
+      if got.isTerminated { throw Oops("It closed again right away.") }
+      if got.isFinishedLaunching && !first && again < 5 { again += 1; if again % 2 == 1 { bring(got) } else { onMain { NSWorkspace.shared.openApplication(at: u, configuration: c, completionHandler: nil) }; nap(700) } } else if first && got.isFinishedLaunching && Date() > end.addingTimeInterval(-9) { break } else { nap(100) } }
+    var r = about(got); r["there"] = front()?.processIdentifier == got.processIdentifier; return r
   case "quit": let l = onMain { NSRunningApplication.runningApplications(withBundleIdentifier: a["app"] as? String ?? "") }; if l.isEmpty { throw Oops("That app isn't open.") }; for r in l { try allowed(r.processIdentifier); onMain { _ = r.terminate() } }; nap(700); return ["closed": l.allSatisfy { $0.isTerminated }]
   case "media": media(["playpause": 16, "next": 17, "previous": 18][a["what"] as? String ?? ""] ?? 16); return [:]
   default: throw Oops("unknown: \(op)")
