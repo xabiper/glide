@@ -31,7 +31,7 @@ async function hand(op, a, ms) {
   if (job?.stop) fail(SAY.stopped); const through = /^(click|drag|scroll)$/.test(op); if (through) { ghosted = ghost = true; solid(); } const r = await raw(op, a, ms); if (through) { ghosted = ghost = false; solid(); } if (!r.error) return r; const e = r.error, w = e.split(': ').slice(1).join(': ');
   fail(SAY[e] || (e.startsWith('closed:') ? `Dot stays out of ${w || 'that app'}. Ask the person to do that part.` : e.startsWith('moved:') ? `${w} came to the front instead. Look again before you go on.` : e.startsWith('busy:') ? 'The person is using the mouse and keyboard. Stop here and say you will carry on when they are done.' : e));
 }
-const access = async () => { const p = MAC || WIN ? await raw('perms', {}, 4000) : {}; return { access: !!p.access, screen: !!p.screen, mic: MAC ? systemPreferences.getMediaAccessStatus('microphone') === 'granted' : WIN ? systemPreferences.getMediaAccessStatus('microphone') !== 'denied' : false, ...(TEST && process.env.GLIDE_DOT_MIC ? { mic: true } : {}) }; };
+const access = async () => { const p = MAC || WIN || FAKE ? await raw('perms', {}, 4000) : {}; return { access: !!p.access, screen: !!p.screen, mic: MAC ? systemPreferences.getMediaAccessStatus('microphone') === 'granted' : WIN ? systemPreferences.getMediaAccessStatus('microphone') !== 'denied' : false, ...(TEST && process.env.GLIDE_DOT_MIC ? { mic: true } : {}) }; };
 
 /* ---------- the little character on the screen ---------- */
 const W = 380, TALL = 340, CX = W / 2, CY = 46; let at = null, fly = null, eyes = null, awayFrom = false, seen = '';

@@ -200,6 +200,7 @@ function keySounds(wc, find) {
 }
 
 function wirePage(wc, shellId) {
+  wc.on('enter-html-full-screen', () => { wc.filled = true; }); wc.on('leave-html-full-screen', () => { wc.filled = false; });
   wc.on('before-input-event', (e, i) => { hands.key(wc, e, i); }); // first of all: is it the person's key, or the assistant's?
   const songs = music.isPlayer(wc); if (!songs && !shells.get(shellId)?.isPrivate) accounts.watch(wc, a => tell(wc.id, { type: 'account', ...a }));
   // What the page's own scripts see. Changing it while something loads makes Chromium load the page before it again, which threw away the step from Google's
@@ -296,7 +297,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   const partition = isPrivate ? `glide-private-${++privSeq}` : MAIN_PARTITION;
   prepareSession(partition, isPrivate);
   quitting = false; const over = isPrivate && mainShell()?.win, b = over ? { ...over.getNormalBounds(), max: over.isMaximized() } : readJSON('window.json', { width: 1320, height: 860 }); // incognito opens right on top of the normal window
-  const test = !!process.env.GLIDE_TEST;
+  const test = !!process.env.GLIDE_TEST && !process.env.GLIDE_WINDOW;
   const win = new BrowserWindow({
     width: b.width, height: b.height, ...(isPrivate && !over || test ? {} : { x: b.x, y: b.y }), minWidth: 720, minHeight: 480,
     title: isPrivate ? 'Incognito' : 'Glide', show: false,
@@ -308,7 +309,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   shells.set(wid, { win, partition, isPrivate, urls: isWeb(url) ? [url] : [] }); if (isPrivate) night(wc);
   if (!MAC) { win.setMenuBarVisibility(false); for (const [n, on] of [['maximize', true], ['unmaximize', false]]) win.on(n, () => wc.send('ev', { type: 'maximized', on })); }
   if (b.max && !test) win.maximize();
-  win.once('ready-to-show', () => { if (test) return win.showInactive(); win.show(); if (updated) { app.focus({ steal: true }); win.moveTop(); win.focus(); } }); // macOS opens an updated app behind the others otherwise
+  win.once('ready-to-show', () => { if (test) return win.showInactive(); win.show(); if (updated) { app.focus({ steal: true }); win.moveTop(); win.focus(); } if (b.full && !isPrivate) win.setFullScreen(true); }); // macOS opens an updated app behind the others otherwise
 
   skipKey(wc);
   const kinds = []; // music pages come in two kinds, a song's tab or the little player; they attach in the order they were asked for
@@ -330,10 +331,12 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   if (WIN) for (const n of ['query-session-end', 'session-end']) win.on(n, () => { quitting = true; }); // Windows is shutting down
-  let t; const saveBounds = () => { if (isPrivate || test) return; clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isFullScreen()) writeJSON('window.json', { ...win.getNormalBounds(), max: win.isMaximized() }); }, 400); };
+  let t; const saveBounds = () => { if (isPrivate || test) return; clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isFullScreen() && !quitting && !win.parting) writeJSON('window.json', { ...win.getNormalBounds(), max: win.isMaximized(), full: false }); }, 400); };
+  // Full screen comes back after a restart or an update too. Not when only a video filled the screen, and closing down isn't leaving it.
+  const saveFull = full => { if (isPrivate || test || quitting || win.parting || win.isDestroyed()) return; if (full && pagesOf(wid).some(p => p.filled)) return; writeJSON('window.json', { ...readJSON('window.json', b), full }); };
   win.on('resize', saveBounds); win.on('move', saveBounds);
-  win.on('enter-full-screen', () => wc.send('ev', { type: 'fullscreen', on: true }));
-  win.on('leave-full-screen', () => wc.send('ev', { type: 'fullscreen', on: false }));
+  win.on('enter-full-screen', () => { saveFull(true); wc.send('ev', { type: 'fullscreen', on: true }); });
+  win.on('leave-full-screen', () => { saveFull(false); wc.send('ev', { type: 'fullscreen', on: false }); });
   win.on('close', e => { // the same for one window; when Glide quits, that has been taken care of already
     if (win.parted || parted) return; const l = pagesOf(wid); if (!l.length) return; e.preventDefault(); if (win.parting) return; win.parting = true;
     lastWords(l).then(() => { win.parted = true; if (!win.isDestroyed()) win.close(); });
