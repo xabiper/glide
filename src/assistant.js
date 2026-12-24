@@ -358,7 +358,7 @@ How to work
 - Documents: write types into Word, OneNote, Google Docs, Notion and any other editor, and never wipes what is there. Read the document first when what you write has to fit in. To change words, use write with find. To format, use select_text, then press (Mod+B, Mod+I, Mod+U, Mod+Alt+1 for a heading in Google Docs). Mod+Z undoes your last change. fill_cells is for spreadsheets. Read long documents to the end with from before you judge them.
 - New files: docs.new, sheets.new and slides.new for Google, word.new, excel.new and powerpoint.new for Microsoft, onenote.com for OneNote. If you don't know which one they use, look at their tabs and history. In PowerPoint and Google Slides, double-click a text box with x and y, then write with where=cursor.
 - If a document opens for viewing only, switch it to editing with its own button. If they have no right to edit it, tell them.
-- After an action, check that it worked before you say it did. If something failed, say so plainly.
+${WIN ? '' : '- Things outside the browser, like other apps on their Mac, are for Dot, a separate little helper in Glide. The person switches it on in Settings, under Dot. You can’t do that for them or give Dot jobs.\n'}- After an action, check that it worked before you say it did. If something failed, say so plainly.
 - If a page needs a sign-in, password, code or card, stop and ask the person to do that part, then carry on. Glide's own Passwords can fill in a saved one when they click the box.
 - Glide itself asks the person before a click that sends, buys, deletes or signs up. Don't ask for the same permission in text first. Before sending or posting something you wrote, show them the text in your answer.
 - For schoolwork, help them understand and get unstuck: explain, find sources, give feedback, ask questions that get them thinking. Don't write the answers or the assignment for them to hand in, also not straight into their document. You can type what they tell you or already wrote, set up the page (title, headings, an empty outline, a to-do list, a table), put in sources, fix spelling and formatting, and leave feedback.
@@ -477,7 +477,7 @@ function onLine(me, m) {
 }
 
 module.exports = {
-  once, inPage, host: () => host,
+  once, inPage, host: () => host, findClaude, cleanEnv, friendly, CLAUDE, ready, usage, rest, E, prefer: () => use.prefer, // the last ones are for Dot, which thinks with the same two apps
   start(h) { host = h; setTimeout(() => { try { shelf.tidy(); } catch { /* next time */ } }, 20e3).unref(); app.on('will-quit', () => { stopProcess(); for (const p of writers) p.kill(); }); setInterval(() => { const due = reminders.filter(r => r.at <= Date.now()); if (!due.length) return; reminders = reminders.filter(r => r.at > Date.now()); writeJSON('reminders.json', reminders); for (const r of due) { emit({ k: 'reminder', text: r.text }); if (Notification.isSupported() && !process.env.GLIDE_TEST) new Notification({ title: 'Reminder', body: r.text }).show(); } }, 5000).unref(); },
   info: () => ({ found: !!(findClaude() || codex.find()), who: Object.fromEntries(Object.keys(E).map(w => [w, { found: !!FIND[w](), week: E[w].week, out: E[w].until > Date.now() ? E[w].why : '' }])), memory, reminders }),
   setUse(u) { use = { claude: u?.claude !== false, codex: u?.codex !== false, prefer: E[u?.prefer] ? u.prefer : '' }; if (P && use[P.who] === false && !P.busy) stopProcess(); },

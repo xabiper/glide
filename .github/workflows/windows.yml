@@ -18,9 +18,12 @@ jobs:
       - run: npm ci
       - run: node test/listed.js
       - run: node test/rules.js
+      - run: node test/dot-rules.js
       - run: node test/pick.js
       - run: node test/vault-unit.js
       - run: node build/make-listen.mjs
+      - run: node build/make-dot.mjs
+        if: runner.os == 'macOS'
       - name: A talking file for the notes tests
         if: runner.os == 'Windows' && (matrix.part == 'media' || inputs.only)
         shell: powershell
@@ -55,7 +58,7 @@ jobs:
             node test/all.mjs docs docs2 office || ok=1 ;;
           media)
             node test/all.mjs vault || ok=1
-            node test/all.mjs sounds focus timers snip playing || ok=1
+            node test/all.mjs sounds focus timers dot snip playing || ok=1
             LIMIT=160 node test/all.mjs music mini songtab ytacct || ok=1
             node test/all.mjs radio || ok=1
             node test/all.mjs notes notes2 || ok=1

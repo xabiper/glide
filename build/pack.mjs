@@ -1,5 +1,5 @@
 // Builds the Mac app. Run: node build/pack.mjs <new folder>
-import { sign } from './mac-sign.mjs';
+import { sign } from './mac-sign.mjs'; import { makeDot } from './make-dot.mjs';
 import { packager } from '@electron/packager';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -20,11 +20,12 @@ const [out] = await packager({
   ignore: p => p !== '' && !/^\/(package\.json$|src($|\/)|ui($|\/)|node_modules($|\/))/.test(p) || /\.(md|map)$/.test(p),
   protocols: [{ name: 'Web page', schemes: ['http', 'https'] }],
   extendInfo: {
-    NSCameraUsageDescription: 'A website you allowed wants to use the camera.', NSMicrophoneUsageDescription: 'A website you allowed wants to use the microphone.',
+    NSCameraUsageDescription: 'A website you allowed wants to use the camera.', NSMicrophoneUsageDescription: 'So you can talk to Dot, or because a website you allowed wants to hear you. What you say to Dot is turned into text on this Mac.',
     NSBluetoothAlwaysUsageDescription: 'Used to sign in with a passkey from a nearby phone.', NSRequiresAquaSystemAppearance: false,
   },
 });
 const appPath = path.join(out, 'Glide.app');
+makeDot(path.join(appPath, 'Contents/Helpers/glide-dot')); // Dot's hands, signed together with the rest
 if (!sign(appPath)) console.log('Signed with a throwaway signature (no certificate here).');
 execFileSync('codesign', ['--verify', '--deep', appPath]);
 console.log(appPath);

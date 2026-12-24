@@ -25,7 +25,7 @@ require('./music-account').own.ua = HONEST_UA;
 app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/gi, '');
 
 const clip = require('./clip'), hands = require('./hands');
-const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), timers = require('./timers'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
+const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), timers = require('./timers'), dot = require('./dot'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
 const OFFICE = require('./office-look');
 const { dress, siteOf } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
@@ -338,7 +338,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
     if (win.parted || parted) return; const l = pagesOf(wid); if (!l.length) return; e.preventDefault(); if (win.parting) return; win.parting = true;
     lastWords(l).then(() => { win.parted = true; if (!win.isDestroyed()) win.close(); });
   });
-  win.on('closed', () => { shells.delete(wid); if (!shells.size) music.shut(); if (isPrivate) { for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); comeBack(); } });
+  win.on('closed', () => { shells.delete(wid); if (!shells.size) { music.shut(); if (dot.up) setImmediate(lastGone); /* Dot's own little window doesn't count */ } if (isPrivate) { for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); comeBack(); } });
   win.loadFile(path.join(__dirname, '../ui/index.html'));
   return win;
 }
@@ -367,7 +367,7 @@ handle('load', s => {
 handle('save', (s, state) => { if (!s.isPrivate) writeJSON('state.json', state); });
 handle('saveHistory', (s, h) => { if (!s.isPrivate) writeJSON('history.json', h); });
 handle('settings', (s, v) => {
-  settings.adblock = !!v.adblock; settings.keys = !!v.keys; const was = settings.look; settings.look = ['Original', 'Brave'].includes(v.look) ? v.look : 'Glide'; if (was !== settings.look) { dressAll(); glassAll(); } settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
+  settings.adblock = !!v.adblock; settings.name = String(v.name || '').slice(0, 60); settings.keys = !!v.keys; const was = settings.look; settings.look = ['Original', 'Brave'].includes(v.look) ? v.look : 'Glide'; if (was !== settings.look) { dressAll(); glassAll(); } settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
   if (!s.isPrivate && ['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
 });
 // The theme showing through pages: which pages, and how. Pages ask as they start, so there is no flash of the old look.
@@ -529,6 +529,9 @@ hands.start({ ui: (n, a) => assistant.host().ui(n, a), spot: (wc, how) => assist
 notes.start(m => mainShell()?.win.webContents.send('ev', m));
 handle('timers', (s, op, a) => { if (s.isPrivate) throw new Error('not allowed'); return timers.op(op, a || {}); });
 app.whenReady().then(() => timers.start({ send: m => { for (const s of shells.values()) if (!s.isPrivate && !s.win.isDestroyed()) s.win.webContents.send('ev', m); }, idle: () => { if (!shells.size) lastGone(); } }));
+dot.setup({ name: () => settings.name || os.userInfo().username, openUrl: u => { if (!mainShell()) return openExternalUrl(u); const w = mainShell().win; if (w.isMinimized()) w.restore(); w.show(); openExternalUrl(u); }, front: () => { const s = mainShell(); if (!s) return void createWindow(); if (s.win.isMinimized()) s.win.restore(); s.win.show(); if (!process.env.GLIDE_TEST) app.focus({ steal: true }); }, settings: () => { dot.host.front(); setTimeout(() => mainShell()?.win.webContents.send('ev', { type: 'cmd', name: 'dot-settings' }), mainShell() ? 60 : 1500); }, changed: i => mainShell()?.win.webContents.send('ev', { type: 'dot', info: i }) });
+app.whenReady().then(() => dot.start());
+handle('dot', (s, op, a) => { if (s.isPrivate) throw new Error('not allowed'); return op === 'info' ? dot.info() : op === 'turn' ? dot.turn(!!a) : op === 'allow' && /^(access|screen|mic)$/.test(a) ? dot.allow(a) : op === 'home' ? dot.home() : null; });
 const NOTES = {
   begin(o, s) { const wc = guestOf(s, o.wcId); if (!wc) throw new Error('no page'); notes.begin({ wc, id: String(o.id), hear: !!o.hear, from: Number.isFinite(o.from) ? o.from : null, to: Number.isFinite(o.to) ? o.to : null }).catch(e => console.error('notes:', e.message)); }, finish: () => notes.finish(), drop: () => notes.drop(), write: o => notes.write(o), cancel: () => notes.cancel(), pdf: o => notes.pdf(o),
   peek: (o, s) => { const wc = guestOf(s, o.wcId); return wc ? notes.peek(wc) : {}; },

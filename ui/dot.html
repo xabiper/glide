@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+<title>Dot</title>
+<link rel="stylesheet" href="dot.css">
+<div id="dot" role="button" tabindex="0" aria-label="Dot. Click and talk">
+  <i class="ring"></i>
+  <div class="lean"><div class="body"><i class="shade"></i><i class="gleam"></i>
+    <div class="face">
+      <div class="brows"><i></i><i></i></div>
+      <div class="eyes"><b><i class="p"><u></u></i><s></s><em></em></b><b><i class="p"><u></u></i><s></s><em></em></b></div>
+      <svg class="mouth" viewBox="0 0 24 14"><path class="line" d="M7 5 Q12 9 17 5"/><path class="open" d="M6 4 Q12 2.5 18 4 Q17 12 12 12 Q7 12 6 4Z"/><path class="tongue" d="M8.8 10 Q12 7.6 15.2 10 Q14 12 12 12 Q10 12 8.8 10Z"/></svg>
+      <i class="cheek l"></i><i class="cheek r"></i>
+    </div></div></div>
+  <span class="zz"><i>z</i><i>z</i></span>
+</div>
+<button id="keys" aria-label="Type to Dot"><svg viewBox="0 0 24 24"><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg></button>
+<button id="gear" aria-label="Dot’s settings"><svg viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></button>
+<section id="bub" hidden aria-live="polite">
+  <p id="you" hidden></p>
+  <div id="step" hidden><i></i><span></span></div>
+  <p id="say" hidden></p>
+  <p id="more" hidden></p>
+  <div id="yn" hidden><button id="no">No</button><button id="yes">Yes</button></div>
+  <form id="type" hidden><input placeholder="Tell Dot what to do" aria-label="Tell Dot what to do" spellcheck="true" autocomplete="off"><button aria-label="Send"><svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></svg></button></form>
+</section>
+<script src="dot.js"></script>

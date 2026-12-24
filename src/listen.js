@@ -41,13 +41,33 @@ function getModel(k, tell) {
 }
 
 /* ---------- one listening session ---------- */
-ipcMain.on('listen', (e, m) => { if (S && e.sender === S.win?.webContents) S.on(m); });
+ipcMain.on('listen', (e, m) => { if (M?.win && !M.win.isDestroyed() && e.sender === M.win.webContents) { if (m?.mic) M.on?.(m); } else if (S && e.sender === S.win?.webContents) S.on(m); });
 async function open() {
   const win = new BrowserWindow({ show: false, width: 300, height: 200, webPreferences: { session: prepare(), preload: path.join(__dirname, 'listen/preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); await win.loadURL('glide-listen://app/'); return win;
 }
 const inWin = (w, code) => w.webContents.executeJavaScript(code, true);
+
+/* ---------- the microphone, for Dot: its own hidden page, kept ready for a few minutes ---------- */
+let M = null; // { win, on, ready, idle, turn }
+const mic = {
+  async start(on) { // on(message): getting, on, level, thinking, text, nothing, error
+    M ||= { win: null, turn: 0 }; const me = M, n = ++me.turn, mine = () => M === me && me.turn === n; clearTimeout(me.idle); me.on = m => { if (mine()) on(m); };
+    const boot = async k => { if (!have(k)) { const size = sizeOf(k); me.on({ t: 'getting', v: 0, size }); let last = 0; await getModel(k, v => { if (Date.now() - last > 200) { last = Date.now(); me.on({ t: 'getting', v, size }); } }); } if (M !== me) return; await inWin(me.win, `boot(${JSON.stringify({ name: MODEL.name, ...HOW[k] })})`); kind = k; };
+    try {
+      me.ready ||= (async () => {
+        me.win = await open(); if (M !== me) return me.win.destroy(); me.win.webContents.on('render-process-gone', () => { me.on({ t: 'error', message: 'The speech helper stopped.' }); if (M === me) this.drop(); }); const code = fs.readFileSync(path.join(__dirname, 'listen/mic.js'), 'utf8') + ';true';
+        const k = kind || (process.env.GLIDE_SPEECH === 'cpu' || !await inWin(me.win, 'gpu()') ? 'cpu' : 'gpu'); try { await boot(k); } catch (e) { if (k === 'cpu' || M !== me) throw e; await me.win.loadURL('glide-listen://app/'); await boot('cpu'); } if (M === me) await inWin(me.win, code);
+      })(); await me.ready; if (!mine()) return; await inWin(me.win, `mic.start(${!app.isPackaged && process.env.GLIDE_DOT_VOICE ? JSON.stringify(process.env.GLIDE_DOT_VOICE) : ''})`);
+    } catch (e) { me.on({ t: 'error', message: String(e.message || e) }); if (M === me && !me.up) this.drop(); }
+  },
+  enough() { if (M?.win && !M.win.isDestroyed()) inWin(M.win, 'window.mic?.enough()').catch(() => {}); this.rest(); },
+  stop() { if (!M) return; M.turn++; if (M.win && !M.win.isDestroyed()) inWin(M.win, 'window.mic?.stop()').catch(() => {}); this.rest(); },
+  rest() { const me = M; if (!me) return; clearTimeout(me.idle); me.idle = setTimeout(() => { if (M === me) this.drop(); }, 5 * 6e4); },
+  drop() { const me = M; M = null; clearTimeout(me?.idle); me?.win && !me.win.isDestroyed() && me.win.destroy(); },
+};
 module.exports = {
+  mic,
   get active() { return !!S; },
   async start(wc, on, file) { // on(message): getting, loading, ready, level, queue, text, gone, finished, error
     if (S) throw new Error('already listening'); const me = S = { on, win: null }, mine = () => S === me;
