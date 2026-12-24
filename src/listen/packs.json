@@ -10,7 +10,7 @@
     ["preprocessor_config.json", 339, "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"],
     ["tokenizer.json", 2480466, "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"],
     ["tokenizer_config.json", 282683, "2a4c4281cf9f51ac6ccc406fdc711a087afe6530f671fa7b80953edc498275ce"],
-    ["onnx/encoder_model_fp16.onnx", 176607756, "5549cd8666ff4b694ceb128bfa48b95bdcceec29075cf2c2212f90002cc058de"],
+    ["onnx/encoder_model_q4.onnx", 66182104, "9f088ad0fe15ba2cf094c9fb22ac7fe1111fc9ef317c1e4d1f6a3bca38a931ba"],
     ["onnx/decoder_model_merged_q4.onnx", 233149327, "795c61b344576719c2b249cc9911c78b4cc552c8c6a5407be21a3380a0791b13"]
    ]
   },

@@ -4,9 +4,10 @@ window.mic = (() => {
   const say = m => window.listen.send({ ...m, mic: true }), rms = a => { let s = 0; for (const v of a) s += v * v; return Math.sqrt(s / a.length); };
   const close = () => { on = false; stream?.getTracks().forEach(t => t.stop()); stream = null; ctx?.close().catch(() => {}); ctx = null; };
   // Reads one piece: the words, and what kind of sound it was when the sound detector is there.
-  const gone = new Map(); window.booted.then(w => w.addEventListener('message', ({ data: m }) => { gone.get(m.id)?.(m); gone.delete(m.id); })); // the model may still be loading while they already talk
+  const gone = new Map(), known = new WeakSet(), hook = w => { if (known.has(w)) return; known.add(w); w.addEventListener('message', ({ data: m }) => { gone.get(m.id)?.(m); gone.delete(m.id); }); };
+  let sleep = null; const later = () => { clearTimeout(sleep); sleep = setTimeout(() => busy || waiting || gone.size || told || on && !wide ? later() : window.nap(), api.nap); };
   const job = (t, audio) => new Promise(done => { const id = 'mic' + ++jobs; gone.set(id, done); worker.postMessage({ t, id, audio, hint: api.hint }); });
-  async function read(audio) { await window.booted; const [w, k] = await Promise.all([job('hear', audio), window.tags ? job('tag', audio) : null]); return w.t === 'text' ? { t: 'text', text: w.text, tags: k?.tags || [], ms: w.ms + (k?.ms || 0) } : { t: 'error', message: w.message }; }
+  async function read(audio) { later(); window.rouse(); hook(await window.booted); /* the model may still be loading while they already talk */ const [w, k] = await Promise.all([job('hear', audio), window.tags ? job('tag', audio) : null]); return w.t === 'text' ? { t: 'text', text: w.text, tags: k?.tags || [], ms: w.ms + (k?.ms || 0) } : { t: 'error', message: w.message }; }
   const join = () => { const a = new Float32Array(len); let o = 0; for (const b of buf) { a.set(b, o); o += b.length; } return a; };
   // Starts reading as soon as it gets quiet. If they go on talking that try is thrown away, otherwise the answer is there sooner.
   function peek(min) { if (!early && voiced >= min * RATE && still >= .5 * RATE && busy < 1) { busy++; early = read(join()); early.finally(() => busy--); } }
@@ -23,7 +24,7 @@ window.mic = (() => {
   function takeWide(a) {
     const r = rms(a), loud = r > Math.max(.006, floor * 2.4); if (!loud) floor = Math.min(.05, floor * .92 + r * .08); else if (len > 6 * RATE) floor += (Math.min(.05, r) - floor) * .008; /* a fan or music: get used to it */ buf.push(a); len += a.length; if (loud) { voiced += a.length; still = 0; early = null; if (told) say({ t: 'level', v: r }); } else still += a.length;
     if (voiced < .3 * RATE) { if (still > .7 * RATE) voiced = 0; while (!voiced && len > .8 * RATE && buf.length > 1) len -= buf.shift().length; return; }
-    if (!told) { told = true; say({ t: 'hearing' }); } peek(.3); if (still > 1.05 * RATE || len > 20 * RATE) hand();
+    if (!told) { told = true; window.rouse(); say({ t: 'hearing' }); } peek(.3); if (still > 1.05 * RATE || len > 20 * RATE) hand();
   }
   function take(a) {
     if (on && wide) return takeWide(a); if (!on) return; const r = rms(a), loud = r > Math.max(.006, floor * 2.4); if (!loud) floor = Math.min(.05, floor * .92 + r * .08); say({ t: 'level', v: r }); buf.push(a); len += a.length; if (loud) { voiced += a.length; still = 0; early = null; } else still += a.length;
@@ -32,9 +33,9 @@ window.mic = (() => {
   }
   let quiet = 0;
   const api = {
-    hint: '',
+    hint: '', nap: 45e3, // milliseconds of quiet before the model is let go
     async start(file, all) {
-      if (on) close(); wide = !!all; told = false; waiting = 0; early = null; buf = []; len = still = voiced = quiet = 0; floor = .006; on = true; const mine = ++turn;
+      if (on) close(); wide = !!all; told = false; waiting = 0; early = null; buf = []; len = still = voiced = quiet = 0; floor = .006; on = true; const mine = ++turn; window.rouse(); later();
       if (file) { const c = new OfflineAudioContext(1, RATE, RATE), a = (await c.decodeAudioData(await (await fetch(file)).arrayBuffer())).getChannelData(0); say({ t: 'on' }); for (let i = 0; i + 1600 <= a.length; i += 1600) take(a.slice(i, i + 1600)); for (let i = 0; i < (wide ? 15 : 100) && on; i++) take(new Float32Array(1600)); return true; } // tests
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (!on || mine !== turn) { s.getTracks().forEach(t => t.stop()); return false; } stream = s; s.getAudioTracks()[0].onended = () => { if (on && stream === s) { close(); say({ t: 'error', message: 'NotFoundError: the microphone went away' }); } };
       ctx = new AudioContext({ sampleRate: RATE }); await ctx.audioWorklet.addModule('/tap.js'); if (!on) return close(); const n = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' }); n.port.onmessage = e => take(e.data); ctx.createMediaStreamSource(s).connect(n); await ctx.resume(); say({ t: 'on' }); return true;

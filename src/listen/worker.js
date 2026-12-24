@@ -3,9 +3,9 @@ import { env, AutoProcessor, AutoTokenizer, AutoModelForAudioClassification, Whi
 env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = '/models/'; env.useBrowserCache = false; env.useWasmCache = false;
 env.backends.onnx.wasm.wasmPaths = { mjs: new URL('/ort/ort.mjs', self.location.origin).href, wasm: new URL('/ort/ort.wasm', self.location.origin).href };
 let model, tok, proc, langs, votes = new Map(), lang = null;
-async function load({ name, device, dtype, threads }) {
+async function load({ name, device, dtype, threads, opt }) {
   env.backends.onnx.wasm.numThreads = threads; env.backends.onnx.wasm.proxy = false;
-  [proc, tok, model] = await Promise.all([AutoProcessor.from_pretrained(name), AutoTokenizer.from_pretrained(name), WhisperForConditionalGeneration.from_pretrained(name, { device, dtype })]);
+  [proc, tok, model] = await Promise.all([AutoProcessor.from_pretrained(name), AutoTokenizer.from_pretrained(name), WhisperForConditionalGeneration.from_pretrained(name, { device, dtype, ...(opt ? { session_options: opt } : {}) })]);
   langs = Object.entries(model.generation_config.lang_to_id).map(([k, id]) => [k.slice(2, -2), id]);
 }
 // Which language is it? Ask the model for its first guess, and stop asking once a few pieces agree.
@@ -21,7 +21,7 @@ async function hear(audio, hint) {
   return { text: tok.batch_decode(ids, { skip_special_tokens: true })[0].trim(), language };
 }
 // What kind of sound is it? A second, small model that knows laughs, groans, sighs, music and 500 other sounds.
-let ear, earProc; async function loadTags({ name, device, dtype }) { [earProc, ear] = await Promise.all([AutoProcessor.from_pretrained(name), AutoModelForAudioClassification.from_pretrained(name, { device, dtype })]); }
+let ear, earProc; async function loadTags({ name, device, dtype, opt }) { [earProc, ear] = await Promise.all([AutoProcessor.from_pretrained(name), AutoModelForAudioClassification.from_pretrained(name, { device, dtype, ...(opt ? { session_options: opt } : {}) })]); }
 async function tag(audio) { const { logits } = await ear(await earProc(audio)), d = logits.data, l = ear.config.id2label; return [...d].map((v, i) => [l[i], 1 / (1 + Math.exp(-v))]).sort((a, b) => b[1] - a[1]).slice(0, 12); }
 let line = Promise.resolve(); // one piece at a time
 self.onmessage = ({ data: m }) => { line = line.then(() => job(m)); };

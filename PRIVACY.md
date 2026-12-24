@@ -31,7 +31,7 @@ Incognito windows don't save history, and their cookies are removed when you clo
 | The assistant looks for photos | The search words, without cookies or your account | Openverse and Wikimedia Commons, and the websites that host the photos it shows | Don't ask for one |
 | You use Dot (off until you switch it on) | What you ask, and what it needs from your screen for the job: the names of buttons and the text in the window in front, sometimes a picture of the whole screen. Your voice stays on your computer. Only the words are sent, and with sharper hearing also a note like “they laughed”. If you set it to “Always”, that is everything said near it, also by other people | Anthropic or OpenAI, through the same apps as the assistant | Leave Dot off, and close private things before you use it |
 | Notes or Dot has to listen for the first time | A request to download the speech model (about 100 MB) | Hugging Face | Only happens if you start it |
-| You get Dot’s sharper hearing or its voices in Settings | A request to download them (464 MB and 401 MB). After that both work without the internet | Hugging Face | Only happens if you press the button |
+| You get Dot’s sharper hearing or its voices in Settings | A request to download them (354 MB and 401 MB). After that both work without the internet | Hugging Face | Only happens if you press the button |
 
 As with any request on the internet, these services can see your IP address. When Notes listens to a page, the sound is turned into text on your computer and is not sent anywhere. Only the words are.
 

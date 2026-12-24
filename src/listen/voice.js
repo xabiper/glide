@@ -5,7 +5,7 @@ ort.env.wasm.wasmPaths = { mjs: new URL('/ort/ort.mjs', self.location.origin).hr
 let M = null; const styles = new Map(), json = async u => (await fetch(u)).json(), T = (type, data, dims) => new ort.Tensor(type, data, dims);
 
 async function load({ name, gpu, threads }) {
-  ort.env.wasm.numThreads = threads; const at = `/models/${name}/onnx/`, open = async (f, heavy) => ort.InferenceSession.create(new Uint8Array(await (await fetch(at + f)).arrayBuffer()), { executionProviders: heavy && gpu ? ['webgpu', 'wasm'] : ['wasm'], graphOptimizationLevel: 'all' });
+  ort.env.wasm.numThreads = threads; const at = `/models/${name}/onnx/`, open = async (f, heavy) => ort.InferenceSession.create(new Uint8Array(await (await fetch(at + f)).arrayBuffer()), { executionProviders: heavy && gpu ? [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }, 'wasm'] : ['wasm'], graphOptimizationLevel: 'all' });
   // the biggest first and one at a time: less memory at the peak
   const cfg = await json(at + 'tts.json'), index = await json(at + 'unicode_indexer.json'), est = await open('vector_estimator.onnx', true), voc = await open('vocoder.onnx', true), enc = await open('text_encoder.onnx'), dp = await open('duration_predictor.onnx'); M = { name, index, dp, enc, est, voc, rate: cfg.ae.sample_rate, chunk: cfg.ae.base_chunk_size * cfg.ttl.chunk_compress_factor, dim: cfg.ttl.latent_dim * cfg.ttl.chunk_compress_factor };
 }

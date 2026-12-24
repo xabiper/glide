@@ -8,7 +8,8 @@ const home = () => process.env.GLIDE_MODELS && !app.isPackaged ? process.env.GLI
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.wav': 'audio/wav' };
 let ses = null, target = null, S = null, getting = null, kind = null; // kind: 'gpu' when the graphics chip can do the heavy half, else 'cpu'
 const files = k => [...MODEL.files, MODEL[k]], sizeOf = k => files(k).reduce((n, f) => n + f[1], 0);
-const HOW = { gpu: { device: { encoder_model: 'webgpu', decoder_model_merged: 'wasm' }, dtype: { encoder_model: 'fp16', decoder_model_merged: 'q8' } }, cpu: { device: 'wasm', dtype: 'q8' }, sharp: { device: { encoder_model: 'webgpu', decoder_model_merged: 'webgpu' }, dtype: { encoder_model: 'fp16', decoder_model_merged: 'q4' } }, tags: { device: 'webgpu', dtype: 'q4f16' } };
+const LEAN = { executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }] }; // gives graphics memory back after each piece, about 600 MB
+const HOW = { gpu: { device: { encoder_model: 'webgpu', decoder_model_merged: 'wasm' }, dtype: { encoder_model: 'fp16', decoder_model_merged: 'q8' } }, cpu: { device: 'wasm', dtype: 'q8' }, sharp: { device: { encoder_model: 'webgpu', decoder_model_merged: 'webgpu' }, dtype: 'q4', opt: LEAN }, tags: { device: 'webgpu', dtype: 'q4f16', opt: LEAN } };
 
 function prepare() {
   if (ses) return ses; ses = session.fromPartition('glide-listen');
@@ -65,7 +66,7 @@ const mic = {
     const boot = async (k, fresh) => { if (k === 'gpu' && pack.have('ears') && !me.dull) try { await inWin(me.win, `boot(${JSON.stringify({ name: PACK.ears[0].name, ...HOW.sharp, tags: { name: PACK.ears[1].name, ...HOW.tags } })})`); me.sharp = true; kind = k; return; } catch (e) { if (M !== me) return; console.error('ears', e.message); me.dull = true; await fresh(); } if (!have(k)) { const size = sizeOf(k); me.on({ t: 'getting', v: 0, size }); let last = 0; await getModel(k, v => { if (Date.now() - last > 200) { last = Date.now(); me.on({ t: 'getting', v, size }); } }); } if (M !== me) return; await inWin(me.win, `boot(${JSON.stringify({ name: MODEL.name, ...HOW[k] })})`); kind = k; };
     try {
       me.ready ||= (async () => {
-        me.win = await open(); if (M !== me) return me.win.destroy(); me.win.webContents.on('render-process-gone', () => { me.on({ t: 'error', message: 'The speech helper stopped.' }); if (M === me) this.drop(); }); const code = fs.readFileSync(path.join(__dirname, 'listen/mic.js'), 'utf8') + `;mic.hint=${JSON.stringify(HINT)};true`;
+        me.win = await open(); if (M !== me) return me.win.destroy(); me.win.webContents.on('render-process-gone', () => { me.on({ t: 'error', message: 'The speech helper stopped.' }); if (M === me) this.drop(); }); const code = fs.readFileSync(path.join(__dirname, 'listen/mic.js'), 'utf8') + `;mic.hint=${JSON.stringify(HINT)};mic.nap=${!app.isPackaged && +process.env.GLIDE_DOT_NAP || 45e3};true`;
         const k = kind || (process.env.GLIDE_SPEECH === 'cpu' || !await inWin(me.win, 'gpu()') ? 'cpu' : 'gpu'), fresh = async () => { await me.win.loadURL('glide-listen://app/'); if (me.live) { await inWin(me.win, code); if (me.how) await inWin(me.win, me.how); } }; // a page that starts over goes on listening
         const load = async () => { try { await boot(k, fresh); } catch (e) { if (k === 'cpu' || M !== me) throw e; await fresh(); await boot('cpu', fresh); } };
         me.live = have(k) || k === 'gpu' && pack.have('ears'); if (!me.live) { await load(); if (M === me) await inWin(me.win, code); return; } // it has to be downloaded first
@@ -83,7 +84,7 @@ const mic = {
 let V = null, spokenTurn = 0; // { win, ready, on, idle, hear }
 const voice = {
   quiet: !app.isPackaged && !!process.env.GLIDE_TEST, // tests never play anything aloud
-  async warm() { const me = V ||= { win: null }; clearTimeout(me.idle); me.idle = setTimeout(() => { if (V === me) this.drop(); }, 2 * 6e4); me.hear ||= m => { if (V === me) this.on?.(m); };
+  async warm() { const me = V ||= { win: null }; clearTimeout(me.idle); me.idle = setTimeout(() => { if (V === me) this.drop(); }, 6e4); me.hear ||= m => { if (V === me) this.on?.(m); };
     try { await (me.ready ||= (async () => { me.win = await open(); if (V !== me) return me.win.destroy(); me.win.webContents.setAudioMuted(this.quiet); me.win.webContents.on('render-process-gone', () => { if (V === me) { this.drop(); this.on?.({ t: 'quiet' }); } }); const gpu = process.env.GLIDE_SPEECH !== 'cpu' && await inWin(me.win, 'gpu()'); await inWin(me.win, fs.readFileSync(path.join(__dirname, 'listen/speak.js'), 'utf8') + ';true'); await inWin(me.win, `voice.load(${JSON.stringify({ name: PACK.voice[0].name, gpu })})`); })()); return V === me; } catch (e) { if (V === me) this.drop(); throw e; } },
   async say(o) { const n = spokenTurn; if (await this.warm() && n === spokenTurn) await inWin(V.win, `voice.say(${JSON.stringify(o)})`); },
   stop() { spokenTurn++; if (V?.win && !V.win.isDestroyed()) inWin(V.win, 'window.voice?.stop()').catch(() => {}); },
