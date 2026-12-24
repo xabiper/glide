@@ -6,7 +6,7 @@ module.exports = async ({ js, ok, wait, shot }) => {
   const said = []; let stops = 0, hold = false; Object.assign(listen.voice, { warm: async () => true, drop() {}, stop() { stops++; }, say: async o => { said.push(o); setTimeout(() => { listen.voice.on({ t: 'talking' }); listen.voice.on({ t: 'mouth', v: .6 }); }, 15); if (!hold) setTimeout(() => listen.voice.on({ t: 'quiet' }), 220); } });
   const asked = []; const begin = t => { X.begin(t); }, idle = () => until(() => !X.state().job, 15000), run = s => begin('RUN ' + JSON.stringify(s)), quiet = () => until(() => !X.state().speaking), hear = async (t, tags = [['Speech', .8]]) => { mic?.on({ t: 'hearing' }); mic?.on({ t: 'text', text: t, tags }); await wait(180); };
 
-  await wait(2500); await js(`(S.settings.intro=false,prefs('Dot'))`); await wait(600); await js(`($('#prefs [aria-label="Dot"]').click(),1)`); await until(() => D.up); await wait(1300);
+  await wait(2500); await js(`(S.settings.intro=false,prefs('Dot'))`); await wait(600); await js(`($('#prefs [aria-label="Dot"]').click(),1)`); await until(() => D.up && X.state().at, 20000); await wait(1300);
   ok('no voice until one is picked', !said.length && (await D.info()).speech.voice === 'off'); await js(`(prefs('Dot'),1)`); await wait(400); await shot('off');
   ok('ten voices to pick from', await js(`$$('#prefs .dv').length`) === 10); await js(`([...$$('#prefs .dv')].find(b=>/Maya/.test(b.textContent)).click(),1)`); await wait(400);
   ok('a pick is heard right away', said.length === 2 && said.every(s => s.voice === 'F3') && /Maya/.test(said[1].text)); ok('with two different tones', said[0].tone[0] !== said[1].tone[0]); ok('it shows as picked', await js(`$('#prefs .dv.on')?.textContent.includes('Maya')`)); await shot('voices');

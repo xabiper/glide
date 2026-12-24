@@ -7,7 +7,7 @@ module.exports = async ({ js, ok, wait, shot }) => {
   const watch = () => ui(`(window.got=[],new MutationObserver(()=>got.push(you.textContent)).observe(you,{childList:true}),1)`), got = () => ui('got.splice(0).length'), heard = async t => { await got(); await say(t); await idle(); return await got() > 0; }, pick = async n => { await js(`([...$$('#prefs .dotears .seg button')].find(b=>b.textContent==='${n}').click(),1)`); await wait(350); };
   const tapMic = async () => { await ui(`(document.querySelector('#mic').click(),1)`); await wait(200); };
 
-  await wait(2500); await js(`(S.settings.intro=false,prefs('Dot'))`); await wait(600); await js(`($('#prefs [aria-label="Dot"]').click(),1)`); await until(() => D.up); await wait(1500); await watch();
+  await wait(2500); await js(`(S.settings.intro=false,prefs('Dot'))`); await wait(600); await js(`($('#prefs [aria-label="Dot"]').click(),1)`); await until(() => D.up && X.state().at, 20000); await wait(1500); await watch();
   ok('listens only after a click at first', !mic && !opened && (await D.info()).ears === 'click' && !await at('#mic')); await shot('settings');
   ok('nothing in Settings is cut off', await js(`(()=>{const p=$('#prefs').getBoundingClientRect();return p.top>=0&&p.bottom<=innerHeight&&[...$$('#prefs .line,#prefs .dotears .seg button')].every(e=>e.scrollWidth<=e.clientWidth+1)})()`));
   await X.hear(); await wait(100); ok('a click hears one sentence', mic && !mic.wide && X.state().ear); mic.on({ t: 'text', text: 'what time is it' }); await wait(120); ok('and does it', await got() > 0); await idle(); ok('then it stops listening', !X.state().ear && !X.state().wide); mic = null;
