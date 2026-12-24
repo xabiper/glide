@@ -20,3 +20,5 @@ talk.wav
 *.pass
 sound-board*
 native/out/
+native/win/obj/
+native/win/bin/

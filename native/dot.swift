@@ -92,7 +92,7 @@ func quiet() -> Double { let k: [CGEventType] = [.keyDown, .leftMouseDown, .righ
 func busyPerson(_ need: Double) -> Bool { let q = quiet(); return q < need && q < Date().timeIntervalSince(mine) - 0.12 }
 func turn() throws { // the mouse and keyboard are theirs first
   var told = false; let end = Date().addingTimeInterval(25)
-  while busyPerson(0.7) { if !told { told = true; send(["ev": "waiting"]) }; if Date() > end { throw Oops("busy: the person is using the mouse and keyboard") }; nap(80) }; if told { send(["ev": "going"]) }
+  while busyPerson(0.7) { if !told { told = true; send(["ev": "waiting"]) }; if Date() > end { throw Oops("busy: the person is using the mouse and keyboard") }; nap(80) }; if told { send(["ev": "going"]); nap(70) }
 }
 
 // ---------- pressing ----------
