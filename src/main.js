@@ -333,6 +333,10 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   win.on('resize', saveBounds); win.on('move', saveBounds);
   win.on('enter-full-screen', () => wc.send('ev', { type: 'fullscreen', on: true }));
   win.on('leave-full-screen', () => wc.send('ev', { type: 'fullscreen', on: false }));
+  win.on('close', e => { // the same for one window; when Glide quits, that has been taken care of already
+    if (win.parted || parted) return; const l = pagesOf(wid); if (!l.length) return; e.preventDefault(); if (win.parting) return; win.parting = true;
+    lastWords(l).then(() => { win.parted = true; if (!win.isDestroyed()) win.close(); });
+  });
   win.on('closed', () => { shells.delete(wid); if (!shells.size) music.shut(); if (isPrivate) { for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); comeBack(); } });
   win.loadFile(path.join(__dirname, '../ui/index.html'));
   return win;
@@ -492,6 +496,16 @@ handle('dl', (_s, id, action, file) => {
 });
 handle('reveal', (_s, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
 handle('clearData', async s => { const ses = session.fromPartition(s.partition); await ses.clearStorageData(); await ses.clearCache(); if (!s.isPrivate) await music.account.signOut(); });
+// A page may keep something for its very last moment: Discord puts a hidden sign-in back, an editor saves what you just typed. Closing a window skips that moment, so Glide gives it to
+// every page first, for a second at most. A computer that is shutting down isn't kept waiting.
+let parted = false, parting = false;
+const pagesOf = wid => [...guests].filter(([, w]) => !wid || w === wid).map(([id]) => webContents.fromId(id)).filter(wc => wc && !wc.isDestroyed() && isWeb(wc.getURL()));
+const lastWords = l => Promise.race([Promise.all(l.map(wc => new Promise(done => { wc.once('destroyed', done); wc.once('render-process-gone', done); try { wc.close({ waitForBeforeUnload: true }); } catch { done(); } }))), new Promise(r => setTimeout(r, 1200))]);
+app.whenReady().then(() => powerMonitor.on('shutdown', () => { parted = true; }));
+app.on('before-quit', e => {
+  if (parted) return; const l = pagesOf(); if (!l.length) return void (parted = true); e.preventDefault(); if (parting) return; parting = true;
+  lastWords(l).then(() => { parted = true; app.quit(); });
+});
 app.on('before-quit', () => { session.fromPartition(MAIN_PARTITION).cookies.flushStore().catch(() => {}); session.fromPartition(MAIN_PARTITION).flushStorageData(); }); // sign-ins are safely on disk before Glide closes or updates
 handle('makeDefault', () => WIN ? shell.openExternal('ms-settings:defaultapps?registeredAppUser=Glide') : app.setAsDefaultProtocolClient('http') && app.setAsDefaultProtocolClient('https'));
 handle('isDefault', () => WIN ? app.getApplicationNameForProtocol('https://') === 'Glide' : app.isDefaultProtocolClient('https'));

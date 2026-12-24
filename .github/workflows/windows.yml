@@ -81,6 +81,7 @@ jobs:
           EXE="$LOCALAPPDATA\\Programs\\Glide\\Glide.exe"; ls -la "$LOCALAPPDATA/Programs/Glide" | head -5
           reg query "HKCU\\Software\\RegisteredApplications" //v Glide
           node test/update-e2e.mjs "$EXE" out/new/ship click
+          node test/leave-e2e.mjs "$EXE"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "windows-shots-${{ matrix.part }}", path: "run/*/*.txt\nrun/*/shots/*.jpg" }
