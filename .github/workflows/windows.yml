@@ -37,7 +37,7 @@ jobs:
         shell: bash
         env: { PART: "${{ matrix.part }}", RUN: "${{ github.workspace }}/run", LIMIT: "150", TALK: "${{ github.workspace }}/talk.wav", ONLY: "${{ inputs.only }}" }
         run: |
-          if [ -n "$ONLY" ]; then LIMIT=280 node test/all.mjs $ONLY; exit; fi
+          if [ -n "$ONLY" ]; then ok=0; LIMIT=280 node test/all.mjs $ONLY || ok=1; for f in run/*/log.txt; do echo "##### $f"; cut -c1-900 "$f"; done; exit $ok; fi
           ok=0
           case "$PART" in
           pages)
