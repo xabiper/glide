@@ -1,7 +1,7 @@
 'use strict';
 // Dot: a small helper with eyes that lives at the top of the screen and can use the whole computer, not just Glide. Off until the person switches it on.
 // It has its own brain (the same Claude or Codex app the assistant uses), its own tools and its own rules (dot-rules.js). Its hands are a separate small program, native/dot.swift on a Mac and native/win/dot.cs on Windows, that only runs while Dot is on.
-const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen, shell, systemPreferences } = require('electron');
+const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen, shell, systemPreferences, powerMonitor } = require('electron');
 const { spawn, execFile } = require('child_process'), crypto = require('crypto'), fs = require('fs'), http = require('http'), os = require('os'), path = require('path');
 const A = require('./assistant'), rules = require('./dot-rules'), site = require('./assist-rules'), listen = require('./listen'), codex = require('./codex'), { pick } = require('./assist-pick');
 const MAC = process.platform === 'darwin', TEST = !!process.env.GLIDE_TEST && !app.isPackaged, HOME = os.homedir(), DIR = path.join(app.getPath('userData'), 'dot'), F = n => path.join(DIR, n), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -54,7 +54,7 @@ async function appear() {
   if (ui && !ui.isDestroyed()) return; ui = new BrowserWindow({ width: W, height: TALL, show: false, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, acceptFirstMouse: true, alwaysOnTop: true, title: 'Dot', ...(MAC ? { type: 'panel' } : {}), webPreferences: { preload: path.join(__dirname, 'dot-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, partition: 'glide-dot', backgroundThrottling: false } });
   ui.setAlwaysOnTop(true, 'screen-saver'); if (MAC) ui.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true }); ui.setIgnoreMouseEvents(true, { forward: true }); if (TEST) ui.webContents.setAudioMuted(true);
   ui.webContents.on('will-navigate', e => e.preventDefault()); ui.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); const me = ui; ui.on('closed', () => { if (ui === me) ui = null; clearInterval(eyes); clearInterval(fly); }); at = null; seen = ''; hover = false;
-  await ui.loadFile(path.join(__dirname, '../ui/dot.html')); if (ui !== me) return; put(rest()); ui.showInactive(); show({ k: 'hello', key: KEYNAME, name: host.name() }); look();
+  await ui.loadFile(path.join(__dirname, '../ui/dot.html')); if (ui !== me) return; put(rest()); ui.showInactive(); show({ k: 'hello', key: KEYNAME, name: host.name(), ears: set.muted ? 'click' : mode() }); look();
 }
 const vanish = () => { const w = ui; ui = null; if (w && !w.isDestroyed()) w.destroy(); };
 
@@ -221,11 +221,39 @@ function stop(quiet = false) { if (ear) hush(); if (!job) return; job.stop = tru
 
 /* ---------- its ears ---------- */
 let ear = null;
+// How it listens (Settings): 'click' one sentence after a click, 'word' when someone says Dot, 'always' to everything said near it. The last two keep the microphone open.
+const LETTER = /[\p{L}\p{N}]/u, CALL = /^\W*(?:(?:(?:hey|hi|ok|okay|yo|hello|so|um|and)\W+)*(?:dot|dott|dodd)|(?:hey|hi|ok|okay|yo|hello)\W+(?:dots|doc|dut|dough|dart))\b(?!\W?(?:com|org|net|io)\b)[\s,.:;!?-]*/i, HALT = /^\W*(?:please\W+)?(?:stop|cancel|never ?mind|hold on|wait|enough|shut up|that'?s enough)\b/i, NOISE = /^\W*(?:you|thank you(?: (?:so|very) much)?|thanks(?: for watching)?|bye(?:[- ]bye)?|ok(?:ay)?|yeah|yes|no|oh|uh|um|hm+|mm+|ah|so|well|right|the)\W*$/i;
+const mode = () => ['word', 'always'].includes(set.ears) ? set.ears : 'click', many = t => (t.match(/\S+/g) || []).length;
+let wide = null, locked = false, attend = 0, calm = null, tries = 0;
+const badge = () => show({ k: 'ears', mode: mode(), muted: !!set.muted });
+async function ears() { // opens or closes the microphone to match the settings
+  const want = set.on && !!ui && mode() !== 'click' && !set.muted && !locked; badge(); if (!want) { if (wide) { wide = null; clearTimeout(calm); attend = 0; listen.mic.stop(); mood(asking ? 'ask' : job ? 'work' : 'idle'); show({ k: 'ear', on: false }); } return; }
+  if (wide) return; if (ear) hush(); const me = wide = { on: false }; if (!await mayHear()) { if (wide === me) wide = null; return; } if (wide !== me) return;
+  listen.mic.start(m => { if (wide !== me) return;
+    if (m.t === 'getting') show({ k: 'step', text: `Learning to hear: ${Math.round(m.v * 100)}%` }); if (m.t === 'on') { me.on = true; tries = 0; if (!job && !asking) show({ k: 'step', text: '' }); }
+    if (m.t === 'hearing') { if (Date.now() < attend) attention(2e4); else if (mode() === 'always' && !job && !asking) mood('listen'); } if (m.t === 'level') show({ k: 'level', v: m.v }); if (m.t === 'nothing') rested(); if (m.t === 'text') overheard(m.text);
+    if (m.t === 'error') { wide = null; if (++tries < 4) setTimeout(() => ears(), 4000 * tries); else { mood('oops'); show({ k: 'say', text: 'I can’t reach a microphone. You can type to me instead.', end: true }); } } }, true);
+}
+const rested = () => { if (Date.now() >= attend && !job && !asking) mood('idle'); };
+function attention(ms = 9000) { // the next thing they say is for Dot
+  attend = Date.now() + ms; clearTimeout(calm); calm = setTimeout(() => { attend = 0; if (!asking) show({ k: 'ear', on: false }); mood(asking ? 'ask' : job ? 'work' : 'idle'); }, ms); mood('listen'); if (!asking) show({ k: 'ear', on: true });
+}
+function overheard(said) { // decides whether something it heard was meant for it
+  const t = String(said).replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim(), call = CALL.exec(t), body = call ? t.slice(call[0].length).trim() : t, some = LETTER.test(body), n = many(body), waited = Date.now() < attend, forMe = !!call || waited;
+  const go = () => { clearTimeout(calm); attend = 0; show({ k: 'ear', on: false }); }; if (!some) return call ? attention() : rested();
+  if (asking) { const y = rules.yes.test(body), no = rules.nope.test(body); if (n < 7 && no && !y) { go(); return asking.done(false); } if (n < 7 && y && !no) { if (!forMe) return show({ k: 'hint', text: 'Say “Dot, yes” or press the button' }); go(); return asking.done(true); } } // a yes from a video or someone else in the room must not count
+  if (job) { if (HALT.test(body) && n < 6) { go(); return stop(); } if (forMe) { go(); return begin(body); } return; }
+  if (forMe || mode() === 'always' && n > 1 && !NOISE.test(body)) { go(); return begin(body); } rested();
+}
 function hush() { const e = ear; ear = null; listen.mic.stop(); if (e) mood(job ? 'think' : 'idle'); show({ k: 'ear', on: false }); }
+async function mayHear() {
+  if (MAC && !TEST && !await systemPreferences.askForMediaAccess('microphone').catch(() => false)) { hush(); mood('oops'); show({ k: 'say', text: 'I can’t hear you yet. Switch on the microphone for Glide in System Settings, or type to me instead.', end: true, type: true }); return false; }
+  if (WIN && systemPreferences.getMediaAccessStatus('microphone') === 'denied') { hush(); mood('oops'); show({ k: 'say', text: 'I can’t hear you yet. In Windows Settings, open Privacy, then Microphone, and switch it on. Or type to me instead.', end: true, type: true }); return false; }
+  return true;
+}
 async function hear() {
-  if (ear) return ear.on ? listen.mic.enough() : hush(); const me = ear = { on: false }; mood('listen'); show({ k: 'ear', on: true });
-  if (MAC && !TEST && !await systemPreferences.askForMediaAccess('microphone').catch(() => false)) { hush(); mood('oops'); return show({ k: 'say', text: 'I can’t hear you yet. Switch on the microphone for Glide in System Settings, or type to me instead.', end: true, type: true }); }
-  if (WIN && systemPreferences.getMediaAccessStatus('microphone') === 'denied') { hush(); mood('oops'); return show({ k: 'say', text: 'I can’t hear you yet. In Windows Settings, open Privacy, then Microphone, and switch it on. Or type to me instead.', end: true, type: true }); }
+  if (wide) return Date.now() < attend ? (attention(1)) : attention();
+  if (ear) return ear.on ? listen.mic.enough() : hush(); const me = ear = { on: false }; mood('listen'); show({ k: 'ear', on: true }); if (!await mayHear()) return;
   if (ear !== me) return; if (!job && A.ready('claude')) { const w = choose(''); if (w.who === 'claude') brain('claude', 'normal').catch(() => {}); } // wakes up while they talk, so the answer comes sooner
   listen.mic.start(m => { if (ear !== me) return;
     if (m.t === 'getting') show({ k: 'step', text: `Learning to hear: ${Math.round(m.v * 100)}%` }); if (m.t === 'on') { me.on = true; show({ k: 'step', text: '' }); } if (m.t === 'level') show({ k: 'level', v: m.v }); if (m.t === 'thinking') { mood('think'); show({ k: 'ear', on: false }); }
@@ -236,22 +264,23 @@ const nothing = () => { mood(job ? 'think' : 'idle'); if (!job) show({ k: 'say',
 
 /* ---------- switching it on and off ---------- */
 const FROM = {
-  tap: () => asking ? hear() : job && !ear ? stop() : hear(), text: async m => { if (WIN) await lent; begin(String(m.text).slice(0, 4000)); }, stop: () => stop(), answer: m => { if (asking?.id === m.id) asking.done(!!m.ok); }, settings: () => host.settings(),
+  tap: () => asking ? hear() : job && !ear ? stop() : hear(), text: async m => { if (WIN) await lent; begin(String(m.text).slice(0, 4000)); }, stop: () => stop(), answer: m => { if (asking?.id === m.id) asking.done(!!m.ok); }, settings: () => host.settings(), mute: () => { if (mode() === 'click') return; set.muted = !set.muted; writeJSON('dot.json', set); tries = 0; ears(); },
   over: m => { hover = !!m.on; solid(); }, typing: m => { if (!ui || ui.isDestroyed()) return; if (!WIN) { ui.setFocusable(!!m.on); if (m.on) ui.focus(); else ui.blur(); return; } lent = lend(!!m.on); },
   drag: m => { if (!at || !Number.isFinite(m.dx) || !Number.isFinite(m.dy)) return; clearInterval(fly); const a = area({ x: Math.round(at.x + m.dx), y: Math.round(at.y + m.dy) }); put({ x: Math.max(a.x + 34, Math.min(a.x + a.width - 34, at.x + m.dx)), y: Math.max(a.y + 34, Math.min(a.y + a.height - 60, at.y + m.dy)) }); }, dropped: () => { if (at && !job) { set.home = { x: Math.round(at.x), y: Math.round(at.y) }; writeJSON('dot.json', set); } },
 };
 let lent = Promise.resolve(); // On Windows typing to Dot takes the keyboard from the app in front, so remember it and give it back
 async function lend(on) { await lent; if (on) await raw('hold', {}, 2000); if (!ui || ui.isDestroyed()) return; ui.setFocusable(on); ui.setSkipTaskbar(true); if (on) ui.focus(); else { ui.blur(); await raw('back', {}, 4000); } }
 ipcMain.on('dot', (e, m) => { if (ui && !ui.isDestroyed() && e.sender === ui.webContents && m && Object.hasOwn(FROM, m.k)) FROM[m.k](m); });
-async function wake() { if (!set.on || !MAC && !WIN && !TEST) return; hands(); await appear(); if (!TEST || process.env.GLIDE_DOT_KEYS) try { globalShortcut.register(KEY, () => FROM.tap()); } catch { /* another app has it */ } }
-function sleep() { stop(true); clearInterval(eyes); if (ear) hush(); listen.mic.drop(); globalShortcut.unregister(KEY); stopBrain(); job = null; session = null; said = ''; trusted.clear(); trusted.add(FILES); vanish(); const p = H; H = null; p?.kill(); }
+async function wake() { if (!set.on || !MAC && !WIN && !TEST) return; hands(); await appear(); ears(); if (!TEST || process.env.GLIDE_DOT_KEYS) try { globalShortcut.register(KEY, () => FROM.tap()); } catch { /* another app has it */ } }
+function sleep() { stop(true); clearInterval(eyes); if (ear) hush(); wide = null; clearTimeout(calm); attend = 0; listen.mic.drop(); globalShortcut.unregister(KEY); stopBrain(); job = null; session = null; said = ''; trusted.clear(); trusted.add(FILES); vanish(); const p = H; H = null; p?.kill(); }
 module.exports = {
   setup(h) { host = h; }, get host() { return host; },
-  start() { app.on('will-quit', () => { globalShortcut.unregisterAll(); stopBrain(); H?.kill(); }); screen.on('display-metrics-changed', () => { if (ui && !job) put(rest()); }); wake().catch(e => console.error('dot', e.message)); },
+  start() { app.on('will-quit', () => { globalShortcut.unregisterAll(); stopBrain(); H?.kill(); }); for (const [e, v] of [['lock-screen', true], ['suspend', true], ['unlock-screen', false], ['resume', false]]) powerMonitor.on(e, () => { locked = v; tries = 0; ears(); }); /* nobody is there: no listening */ screen.on('display-metrics-changed', () => { if (ui && !job) put(rest()); }); wake().catch(e => console.error('dot', e.message)); },
   get up() { return !!ui; }, has: MAC || WIN || TEST,
-  info: async () => MAC || WIN || TEST ? { can: !!HAND() && fs.existsSync(HAND()), on: set.on, brain: A.ready('claude') || A.ready('codex'), ...await access() } : { can: false },
+  info: async () => MAC || WIN || TEST ? { can: !!HAND() && fs.existsSync(HAND()), on: set.on, ears: mode(), muted: !!set.muted, brain: A.ready('claude') || A.ready('codex'), ...await access() } : { can: false },
   async turn(on) { set.on = !!on; writeJSON('dot.json', set); if (on) await wake(); else sleep(); return this.info(); },
   async allow(what) { if (WIN) { if (what === 'mic') shell.openExternal('ms-settings:privacy-microphone'); return this.info(); } if (what === 'mic') { if (systemPreferences.getMediaAccessStatus('microphone') === 'not-determined') await systemPreferences.askForMediaAccess('microphone').catch(() => false); else shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'); return this.info(); } await raw('ask', { what }, 8000); if (!(await access())[what]) shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${what === 'screen' ? 'ScreenCapture' : 'Accessibility'}`); return this.info(); },
+  ears(how) { set.ears = how; set.muted = false; tries = 0; writeJSON('dot.json', set); if (wide && how === 'click' || !wide) ears(); else { badge(); rested(); } return this.info(); },
   home() { set.home = null; writeJSON('dot.json', set); back(); },
-  test: { raw, begin, hear, show, mood, near, back, state: () => ({ job: !!job, asking: asking?.id || 0, ear: !!ear, at, trusted: [...trusted] }), T, get win() { return ui; } },
+  test: { overheard, set, lock: v => { locked = v; return ears(); }, raw, begin, hear, show, mood, near, back, state: () => ({ job: !!job, asking: asking?.id || 0, ear: !!ear, wide: !!wide, attend: Date.now() < attend, at, trusted: [...trusted] }), T, get win() { return ui; } },
 };

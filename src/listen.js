@@ -51,14 +51,14 @@ const inWin = (w, code) => w.webContents.executeJavaScript(code, true);
 /* ---------- the microphone, for Dot: its own hidden page, kept ready for a few minutes ---------- */
 let M = null; // { win, on, ready, idle, turn }
 const mic = {
-  async start(on) { // on(message): getting, on, level, thinking, text, nothing, error
+  async start(on, wide) { // on(message): getting, on, level, hearing, thinking, text, nothing, error. wide: keep listening, one text for each sentence
     M ||= { win: null, turn: 0 }; const me = M, n = ++me.turn, mine = () => M === me && me.turn === n; clearTimeout(me.idle); me.on = m => { if (mine()) on(m); };
     const boot = async k => { if (!have(k)) { const size = sizeOf(k); me.on({ t: 'getting', v: 0, size }); let last = 0; await getModel(k, v => { if (Date.now() - last > 200) { last = Date.now(); me.on({ t: 'getting', v, size }); } }); } if (M !== me) return; await inWin(me.win, `boot(${JSON.stringify({ name: MODEL.name, ...HOW[k] })})`); kind = k; };
     try {
       me.ready ||= (async () => {
         me.win = await open(); if (M !== me) return me.win.destroy(); me.win.webContents.on('render-process-gone', () => { me.on({ t: 'error', message: 'The speech helper stopped.' }); if (M === me) this.drop(); }); const code = fs.readFileSync(path.join(__dirname, 'listen/mic.js'), 'utf8') + ';true';
         const k = kind || (process.env.GLIDE_SPEECH === 'cpu' || !await inWin(me.win, 'gpu()') ? 'cpu' : 'gpu'); try { await boot(k); } catch (e) { if (k === 'cpu' || M !== me) throw e; await me.win.loadURL('glide-listen://app/'); await boot('cpu'); } if (M === me) await inWin(me.win, code);
-      })(); await me.ready; if (!mine()) return; await inWin(me.win, `mic.start(${!app.isPackaged && process.env.GLIDE_DOT_VOICE ? JSON.stringify(process.env.GLIDE_DOT_VOICE) : ''})`);
+      })(); await me.ready; if (!mine()) return; await inWin(me.win, `mic.start(${!app.isPackaged && process.env.GLIDE_DOT_VOICE ? JSON.stringify(process.env.GLIDE_DOT_VOICE) : '""'},${!!wide})`);
     } catch (e) { me.on({ t: 'error', message: String(e.message || e) }); if (M === me && !me.up) this.drop(); }
   },
   enough() { if (M?.win && !M.win.isDestroyed()) inWin(M.win, 'window.mic?.enough()').catch(() => {}); this.rest(); },

@@ -23,10 +23,10 @@ function doing(t) { step.hidden = !t; $('#step span').textContent = t; if (t) { 
 function openType() { form.hidden = false; fit(); dot.send({ k: 'typing', on: true }); setTimeout(() => inp.focus(), 60); }
 function closeType() { if (form.hidden) return; form.hidden = true; inp.value = ''; dot.send({ k: 'typing', on: false }); fit(); }
 form.onsubmit = e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; closeType(); dot.send({ k: 'text', text: t }); }; inp.onkeydown = e => { if (e.key === 'Escape') closeType(); };
-$('#yes').onclick = () => dot.send({ k: 'answer', id: asked, ok: true }); $('#no').onclick = () => dot.send({ k: 'answer', id: asked, ok: false }); $('#keys').onclick = () => form.hidden ? openType() : closeType(); $('#gear').onclick = () => dot.send({ k: 'settings' });
+$('#yes').onclick = () => dot.send({ k: 'answer', id: asked, ok: true }); $('#no').onclick = () => dot.send({ k: 'answer', id: asked, ok: false }); $('#keys').onclick = () => form.hidden ? openType() : closeType(); $('#gear').onclick = () => dot.send({ k: 'settings' }); $('#mic').onclick = () => dot.send({ k: 'mute' });
 
 /* ---- the mouse: clicks go through everywhere except on Dot itself ---- */
-function point(t) { const on = !!t?.closest?.('#dot,#bub,.near #keys,.near #gear'); if (on !== over) { over = on; dot.send({ k: 'over', on }); } clearTimeout(point.t); if (on) B.classList.add('near'); else point.t = setTimeout(() => B.classList.remove('near'), 350); }
+function point(t) { const on = !!t?.closest?.('#dot,#bub,#mic,.near #keys,.near #gear'); if (on !== over) { over = on; dot.send({ k: 'over', on }); } clearTimeout(point.t); if (on) B.classList.add('near'); else point.t = setTimeout(() => B.classList.remove('near'), 350); }
 addEventListener('mousemove', e => point(document.elementFromPoint(e.clientX, e.clientY))); document.addEventListener('mouseleave', () => point(null));
 let grab = null; me.onpointerdown = e => { if (e.button) return; grab = { x: e.screenX, y: e.screenY, far: 0 }; me.setPointerCapture(e.pointerId); };
 me.onpointermove = e => { if (!grab) return; const dx = e.screenX - grab.x, dy = e.screenY - grab.y; grab.far += Math.hypot(dx, dy); if (grab.far < 6) return; grab.x = e.screenX; grab.y = e.screenY; dot.send({ k: 'drag', dx, dy }); lean.style.transform = `rotate(${clamp(dx * 2.5, -22, 22)}deg) scale(1.04,.97)`; };
@@ -34,12 +34,13 @@ me.onpointerup = () => { if (!grab) return; const g = grab; grab = null; lean.st
 
 /* ---- what Glide says ---- */
 const ON = {
-  hello: m => { keyHint = m.key; feel('happy'); speak(`Hi${m.name ? ' ' + m.name : ''}! Click me and tell me what to do.`, true); },
+  hello: m => { keyHint = m.key; feel('happy'); speak(`Hi${m.name ? ' ' + m.name : ''}! ${m.ears === 'word' ? 'Say “Dot” and' : m.ears === 'always' ? 'Just' : 'Click me and'} tell me what to do.`, true); },
+  ears: m => { const b = $('#mic'), off = m.mode === 'click'; b.hidden = off; b.classList.toggle('muted', !!m.muted); b.title = m.muted ? 'Muted. Click to listen again' : 'Listening. Click to mute'; b.setAttribute('aria-label', b.title); }, hint: m => { if (yn.hidden) return; $('#hint').textContent = m.text; $('#hint').hidden = false; },
   mood: m => { if (m.v === 'idle' && (typing || mood === 'happy')) return; feel(m.v); }, eyes: m => { mouse = m; if (mood === 'sleep') feel('idle'); else if (mood === 'idle') { clearTimeout(dozing); dozing = setTimeout(() => mood === 'idle' && feel('sleep'), 9e4); } gaze(m.x, m.y); }, level: m => B.style.setProperty('--lv', clamp(Math.sqrt(m.v) * 2.6, 0, 1).toFixed(2)),
   ear: m => { if (m.on) { say.hidden = more.hidden = you.hidden = true; want = ''; shown = 0; doing('Listening…'); } else if ($('#step span').textContent === 'Listening…') doing(''); },
   heard: m => { closeType(); say.hidden = more.hidden = step.hidden = true; want = ''; shown = 0; done = false; you.textContent = `“${m.text}”`; you.hidden = false; fit(); }, step: m => { if (yn.hidden) doing(m.text || (mood === 'listen' ? 'Listening…' : '')); }, theirs: m => doing(m.on ? 'Your turn. I’ll go on when you stop' : 'Carrying on'),
   say: m => { more.hidden = true; speak(m.text, m.end); if (m.type) openType(); }, tap: () => { me.classList.remove('poke'); void me.offsetWidth; me.classList.add('poke'); },
-  ask: m => { asked = m.id; done = false; clearInterval(typing); typing = null; step.hidden = you.hidden = true; want = m.title; shown = want.length; say.textContent = m.title; say.hidden = false; more.textContent = m.detail; more.hidden = !m.detail; $('#yes').textContent = m.yes; yn.hidden = false; fit(); }, asked: m => { if (m.id !== asked) return; yn.hidden = more.hidden = say.hidden = true; want = ''; shown = 0; fit(); },
+  ask: m => { asked = m.id; done = false; clearInterval(typing); typing = null; step.hidden = you.hidden = true; want = m.title; shown = want.length; say.textContent = m.title; say.hidden = false; more.textContent = m.detail; more.hidden = !m.detail; $('#yes').textContent = m.yes; yn.hidden = false; fit(); }, asked: m => { if (m.id !== asked) return; yn.hidden = more.hidden = say.hidden = $('#hint').hidden = true; want = ''; shown = 0; fit(); },
   fly: m => { const d = Math.hypot(m.dx, m.dy) || 1; lean.animate([{ transform: 'none' }, { transform: `rotate(${clamp(m.dx / d * 24, -24, 24)}deg) scale(.92,1.1)`, offset: .35 }, { transform: `rotate(${clamp(m.dx / d * -9, -9, 9)}deg) scale(1.08,.93)`, offset: .92 }, { transform: 'none' }], { duration: m.ms + 160, easing: 'ease-in-out' }); gaze(m.dx, m.dy); },
 };
 dot.on(m => ON[m.k]?.(m)); feel('idle');
