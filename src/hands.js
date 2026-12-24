@@ -12,7 +12,7 @@ function key(wc, e, i) {
   if (n) { held.mine.set(k, n - 1); if (wc !== held.wc) { e.preventDefault(); if (/down/i.test(i.type)) held.missed.push(i.code || i.key); } return false; } // the assistant's own key. In the wrong place it must do nothing
   if (i.type === 'keyDown') lastKey = { at: Date.now(), id: wc.id };
   // The keyboard changes hands in the browser a few milliseconds before or after we hear of it. A key that falls in between would be lost, so it is kept or brought along too.
-  if (!held && gave && wc === gave.wc && Date.now() - gave.at < 120 && !(i.meta || i.control)) { e.preventDefault(); if (i.type === 'keyDown') { const g = gave; setImmediate(() => replay([i], host.place(g))); } return true; }
+  if (!held && gave && wc === gave.wc && Date.now() - gave.when < 120 && !(i.meta || i.control)) { e.preventDefault(); if (i.type === 'keyDown') { const g = gave; setImmediate(() => replay([i], host.place(g))); } return true; }
   if (!held || held.lost || held.place === 'none' || wc !== held.wc && wc !== (held.place ? held.place !== 'same' && host.place(held) : host.place({}))) return false; if (i.meta || i.control) { if (!EDIT[i.key?.toLowerCase()] || i.alt) return false; }
   e.preventDefault(); if (i.type === 'keyDown') held.caught.push(i); if (!depth) setImmediate(() => inOrder(() => depth ? undefined : back())); return true;
 }
@@ -45,7 +45,7 @@ async function back() {
   const g = held; if (!g) return;
   if (!g.wc.isDestroyed()) { const f = frameOf(g.wc); if (f && f !== g.wc.mainFrame) { parts.set(g.wc, f); await run(f, SPOT('keep')); } }
   await host.ui('keys', { back: true }).catch(() => {}); if (g.place === 'same' && g.spot && !g.wc.isDestroyed() && (g.caught.length || typing(8000, g.wc.id))) await host.spot(g.wc, 'back').catch(() => {});
-  held = null; gave = /glide|page/.test(g.place) && !g.lost ? { wc: g.wc, place: g.place, at: Date.now() } : null; if (gave) gave.at0 = g.at; if (g.caught.length) replay(g.caught, g.place === 'same' ? g.wc : host.place(g));
+  held = null; gave = /glide|page/.test(g.place) && !g.lost ? { wc: g.wc, place: g.place, at: g.at, when: Date.now() } : null; /* at: which page, when: the time */ if (g.caught.length) replay(g.caught, g.place === 'same' ? g.wc : host.place(g));
 }
 const Hands = {
   start(h) { host = h; }, key, typing, get replaying() { return replaying; }, get held() { return held; },

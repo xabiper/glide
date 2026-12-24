@@ -359,7 +359,7 @@ const handle = (name, fn) => ipcMain.handle(name, (e, ...a) => {
   if (!s || e.senderFrame !== e.sender.mainFrame) throw new Error('not allowed');
   return fn(s, ...a);
 });
-const guestOf = (s, id) => { const wc = Number.isInteger(id) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; };
+const guestOf = (s, id) => { const wc = Number.isInteger(id) && id === (id | 0) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; };
 
 // Pictures and sounds that come with Glide. The window can't fetch files itself, so it asks for them by name.
 handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|wav|flac|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
