@@ -28,5 +28,5 @@ module.exports = async ({ app, js, ok, wait, shells, cmd, shot, webContents, wc 
   await js(`Assist.call('incognito',{url:'${U}/asked'})`); const three = await until(() => priv()[1]); ok('the assistant can open one', !!await until(() => three.win.webContents.executeJavaScript(`active()?.url.includes('/asked')`))); await shut(three);
   await js(`Assist.ask('/incognito')`); const four = await until(() => priv()[1]); ok('and so does typing /incognito', !!four); if (four) await shut(four);
   await js('saveNow()'); await wait(300); const read = f => { try { return fs.readFileSync(path.join(app.getPath('userData'), f), 'utf8'); } catch { return ''; } }; ok('nothing of it is written down', !/\/(two|three|link|asked)"/.test(read('state.json') + read('history.json')));
-  p.win.close(); await wait(400); ok('closing it leaves the rest alone', priv().length === 0 && await js('booted') && !await dark(wc)); srv.close();
+  p.win.close(); for (let i = 0; i < 40 && priv().length; i++) await wait(150); await wait(400); ok('closing it leaves the rest alone', priv().length === 0 && await js('booted') && !await dark(wc)); srv.close();
 };
