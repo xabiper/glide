@@ -166,9 +166,10 @@ function follow(wc, say) {
   const id = wc.id; wc.once('destroyed', () => { spots.delete(id); ads.delete(id); }); const look = async () => { if (wc.isDestroyed()) return void spots.delete(id); const r = await Promise.race([wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: HOW }]).catch(() => null), wait(1500).then(() => null)]); if (wc.isDestroyed()) return void spots.delete(id);
     if (r) { const { s, ...m } = r; s ? spots.set(id, { x: s[0], y: s[1], at: Date.now() }) : spots.delete(id); m.ad ? ads.add(id) : ads.delete(id); try { say({ type: 'song', id, ...m, skip: !!s }); } catch { /* the window is just closing */ } } setTimeout(look, r?.ad || !r?.d ? 150 : 400); }; setTimeout(look, 150);
 }
-function skip(id) { // they pressed Skip in Glide: the same press on YouTube's button
-  const at = spots.get(id), wc = at && webContents.fromId(id); if (!wc || wc.isDestroyed() || Date.now() - at.at > 2500 || !isPlayer(wc)) return false; const z = wc.getZoomFactor(), x = Math.round(at.x * z), y = Math.round(at.y * z);
-  wc.sendInputEvent({ type: 'mouseMove', x, y }); for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 }); return true;
+const drawn = wc => Promise.race([wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))' }]).catch(() => false), wait(3000).then(() => false)]); // a page only draws, and only takes a press, once it is really showing
+async function skip(id) { // they pressed Skip in Glide: the same press on YouTube's button, once
+  const wc = spots.has(id) && webContents.fromId(id); if (!wc || wc.isDestroyed() || !isPlayer(wc) || !await drawn(wc) || wc.isDestroyed()) return false; const at = spots.get(id); if (!at || Date.now() - at.at > 2500) return false; const z = wc.getZoomFactor(), x = Math.round(at.x * z), y = Math.round(at.y * z);
+  wc.sendInputEvent({ type: 'mouseMove', x, y }); for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 }); await drawn(wc); return true;
 }
 const isPlayer = wc => [PART, PRIVATE_PART].some(p => wc.session === session.fromPartition(p));
 function wire(wc, open) { wc.on('will-navigate', e => { if (e.url !== PAGE) { e.preventDefault(); } }); wc.setWindowOpenHandler(({ url }) => { if (/^https:\/\/(www\.)?youtube\.com\//.test(url)) open(url); return { action: 'deny' }; }); }

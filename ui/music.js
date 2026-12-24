@@ -102,9 +102,9 @@ const Music = (() => {
   function boxed(v) { S.settings.songBox = v; pushSettings(); save(); if (how === 'tab' || how === 'video') { const t = now(), on = going(); if (on) begin(t); else { ctl('stop'); free(); seq++; st = 'parked'; how = ''; pos = t; } } paint(); }
   // The video of a song, because they asked for it: that one they want to see, so its page comes to the front.
   function video(s = cur()) { if (!s || s.own || s.free) return; if (s === cur()) { q[qi] = { ...keep(s), clip: true }; fails = 0; upfront = true; return begin(0); } return play([{ ...s, clip: true }]); }
-  const skipAd = async () => { // a page that is hidden takes no presses, so it is there for a moment, behind everything and seen by nobody
-    const t = ytab, v = t?.view; if (!v || !skips) return false; const seen = visible().includes(t); if (!seen) { v.style.zIndex = -1; t.wv.style.visibility = 'visible'; await new Promise(r => setTimeout(r, 90)); }
-    const r = await op('skip', t.wcId); if (!seen) setTimeout(() => { v.style.zIndex = ''; if (t.wv) t.wv.style.visibility = ''; }, 200); return r === true;
+  let skipping = false; const skipAd = async () => { // a page that is hidden takes no presses, so it is there for a moment, behind everything and seen by nobody
+    const t = ytab, v = t?.view; if (!v || !skips || skipping) return false; skipping = true; const seen = visible().includes(t); if (!seen) { v.style.zIndex = -1; t.wv.style.visibility = 'visible'; }
+    const r = await op('skip', t.wcId).catch(() => false); skipping = false; if (!seen) setTimeout(() => { v.style.zIndex = ''; if (t.wv) t.wv.style.visibility = ''; }, 200); return r === true;
   };
   // ⌥S, from any tab
   const skipKey = async () => { if (!await skipAd()) toast(ad ? 'YouTube doesn’t let you skip this ad yet' : 'There’s no ad to skip right now', { ic: 'music', ms: 1800 }); };
