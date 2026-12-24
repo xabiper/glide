@@ -19,3 +19,4 @@ talk.wav
 *.keychain-db
 *.pass
 sound-board*
+native/out/

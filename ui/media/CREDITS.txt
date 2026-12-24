@@ -13,6 +13,11 @@ Old school          zrrion                        freesound.org/s/665075
 Typewriter          Nox_Sound                     freesound.org/s/550340
 Bubbles             olehenriksen                  freesound.org/s/771257
 
+TIMERS
+Beeps               Chelly01                      freesound.org/s/541077
+Pulse               tedthetrumpet                 freesound.org/s/15813
+Bell                cryptidcat                    freesound.org/s/743963
+
 CLOSING A TAB
 Glass breaking      ToxicFilmzSRsounds            freesound.org/s/378568
 Burning             hnhnh                         freesound.org/s/244926

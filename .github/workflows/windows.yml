@@ -55,7 +55,7 @@ jobs:
             node test/all.mjs docs docs2 office || ok=1 ;;
           media)
             node test/all.mjs vault || ok=1
-            node test/all.mjs sounds focus snip playing || ok=1
+            node test/all.mjs sounds focus timers snip playing || ok=1
             LIMIT=160 node test/all.mjs music mini songtab ytacct || ok=1
             node test/all.mjs radio || ok=1
             node test/all.mjs notes notes2 || ok=1

@@ -58,6 +58,7 @@ Type `/notes` in the assistant (or press ⇧⌘Y) on a page with a video, lesson
 
 ## Focus, Snip and sounds
 
+- **Timers and alarms** (⌥⌘T, `/timer 10 min pizza` or `/timer at 4:30 pm`): when the time is up, a card pops up over whatever you're doing and rings until you press Snooze or Dismiss. You choose how long a snooze is, which sound it makes and how loud. They keep going when Glide's window is closed, but not when Glide itself is quit: then you see what you missed the next time it opens.
 - **Focus** (⇧⌘F, or `/focus 25 math homework`): a timer in the sidebar. It can cover the sites that pull you away until you're done, and you choose which ones.
 - **Incognito** (⇧⌘N, the button on a new tab, or `/incognito`): a window that is always dark, websites included, with a black hole behind it that bends the light of everything that passes, and forgets its history, searches and cookies when you close it. Press **Leave Incognito** in the sidebar, or ⇧⌘N again, to get out. Your normal window waits behind it and comes back with all its tabs. Right-click a link to open it there.
 - **Snip** (⌥⌘S): cut out part of a page, then draw, highlight or blur something out. Copy it, save it or give it to the assistant.

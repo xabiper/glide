@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Timer</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fffdfa; --ink: #1d1b19; --ink2: #6e6a65; --fill: #1d1b190f; --fill2: #1d1b191c; --hot: #e8502c; --on: #fff; --line: #0000001a; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #23211f; --ink: #f6f3ef; --ink2: #aaa49d; --fill: #ffffff14; --fill2: #ffffff24; --hot: #ff7a52; --on: #251009; --line: #ffffff1f; } }
+  * { box-sizing: border-box; margin: 0; } html, body { background: transparent; overflow: hidden; } body { font: 13px/1.35 -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); padding: 8px 12px 16px; user-select: none; -webkit-user-select: none; cursor: default; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; } button:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+  .card { background: var(--bg); border-radius: 20px; padding: 14px; box-shadow: 0 0 0 .5px var(--line), 0 6px 14px #0003; -webkit-app-region: drag; animation: in .5s cubic-bezier(.2, 1.5, .4, 1); } .card + .card { margin-top: 8px; } .card.out { animation: out .22s ease-in forwards; } .card button { -webkit-app-region: no-drag; }
+  @keyframes in { from { transform: translateX(60px) scale(.9); opacity: 0; } } @keyframes out { to { transform: translateX(70px); opacity: 0; } }
+  .top { display: flex; align-items: center; gap: 12px; } .bell { width: 44px; height: 44px; border-radius: 14px; background: var(--hot); color: var(--on); display: grid; place-items: center; flex: none; } .bell svg { width: 24px; height: 24px; transform-origin: 50% 12%; } .loud .bell svg { animation: shake 1s infinite; }
+  @keyframes shake { 0%, 60%, 100% { transform: none; } 8%, 24%, 40% { transform: rotate(16deg); } 16%, 32%, 48% { transform: rotate(-16deg); } }
+  .top div { flex: 1; min-width: 0; } h1 { font-size: 16px; font-weight: 650; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } p { color: var(--ink2); font-variant-numeric: tabular-nums; } .again { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--ink2); } .again:hover { background: var(--fill); color: var(--ink); } .again svg { width: 16px; height: 16px; }
+  .row { display: flex; gap: 8px; margin-top: 13px; } .snz { flex: 1.25; display: flex; border-radius: 12px; background: var(--fill); overflow: hidden; } .snz button { height: 38px; } .snz .go { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; } .snz .st { width: 32px; font-size: 17px; color: var(--ink2); } .snz button:hover { background: var(--fill2); color: var(--ink); } .snz button:active { background: var(--fill2); }
+  .off { flex: 1; height: 38px; border-radius: 12px; background: var(--hot); color: var(--on); font-weight: 650; } .off:hover { filter: brightness(1.06); } .off:active { transform: scale(.97); }
+  @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; } }
+</style>
+<main></main>
+<script src="alarm.js"></script>
