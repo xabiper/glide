@@ -2,7 +2,7 @@
 /* ---------- Dot's page in Settings: the switch, and what the Mac has to allow first ---------- */
 const Dot = (() => {
   let I = { can: false }, busy = false, poll = null; const look = async () => { I = await glide.dot('info').catch(() => ({ can: false })); };
-  const W = glide.win, PC = W ? 'PC' : 'Mac'; const face = () => h('i.dotface', { 'aria-hidden': 'true' }, h('b'), h('b'));
+  const W = glide.win, PC = W ? 'PC' : 'Mac'; const face = () => h('i.dotface', { 'aria-hidden': 'true' }, DotLooks.pic(I.look || 'dot'));
   const step = (what, name, why, need) => h('div.line', {}, h('span', {}, name, h('small', {}, why)), I[what] ? h('span.dk', {}, icon('check')) : h('button.btn' + (need ? '.pri' : ''), { onclick: async e => { e.currentTarget.textContent = 'Opening…'; took(await glide.dot('allow', what)); watch(); } }, 'Allow…'));
   async function turn() { if (busy) return; busy = true; took(await glide.dot('turn', !I.on).catch(() => I)); busy = false; watch(); }
   function took(i) { if (!i) return; const was = JSON.stringify(I); I = i; if (JSON.stringify(i) !== was && prefTab === 'Dot' && !$('#prefs').hidden) $('#prefs .pg')?.replaceChildren(...rows(line0)); }
@@ -19,6 +19,7 @@ const Dot = (() => {
   let line0 = null; const rows = line => [
     h('div.dothead', {}, face(), h('p', {}, h('b', {}, 'Dot'), h('small', {}, 'A little helper at the top of your screen. Talk to it and it uses your ' + PC + ' for you.')), h('button.sw' + (I.on ? '.on' : ''), { role: 'switch', 'aria-label': 'Dot', 'aria-checked': String(!!I.on), disabled: !I.can, onclick: turn })),
     !I.can && line('Not here', 'Dot’s helper program is missing from this copy of Glide'),
+    I.on && h('div.line.dotlooks', {}, h('span', {}, 'Looks like', h('small', {}, 'Or ask it: “turn into a cat”')), h('div.dls', { role: 'group', 'aria-label': 'Looks like' }, Object.entries(DotLooks.names).map(([k, n]) => h('button.dl' + (I.look === k ? '.on' : ''), { 'aria-pressed': String(I.look === k), onclick: async () => took(await glide.dot('look', k).catch(() => I)) }, DotLooks.pic(k), n)))),
     I.on && !I.brain && line('Needs Claude or Codex', 'Open the assistant and it will help you set one up'),
     I.on && (W ? I.mic : I.access && I.screen && I.mic) && line('Allowed on this ' + PC, W ? 'The microphone' : 'Accessibility, Screen Recording and the microphone', h('span.dk', {}, icon('check'))),
     I.on && !(W ? I.mic : I.access && I.screen && I.mic) && [!W && step('access', 'Accessibility', 'So it can click and type. In System Settings, switch on Glide', true), I.on && !W && step('screen', 'Screen Recording', 'So it can see games and pictures. Glide may have to restart', I.access), step('mic', 'Microphone', 'So you can talk to it. Your voice is turned into text on this ' + PC, I.access && !W)],

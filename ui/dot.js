@@ -32,8 +32,12 @@ let grab = null; me.onpointerdown = e => { if (e.button) return; grab = { x: e.s
 me.onpointermove = e => { if (!grab) return; const dx = e.screenX - grab.x, dy = e.screenY - grab.y; grab.far += Math.hypot(dx, dy); if (grab.far < 6) return; grab.x = e.screenX; grab.y = e.screenY; dot.send({ k: 'drag', dx, dy }); lean.style.transform = `rotate(${clamp(dx * 2.5, -22, 22)}deg) scale(1.04,.97)`; };
 me.onpointerup = () => { if (!grab) return; const g = grab; grab = null; lean.style.transform = ''; if (g.far >= 6) return dot.send({ k: 'dropped' }); if (mood === 'sleep') feel('idle'); dot.send({ k: 'tap' }); }; me.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dot.send({ k: 'tap' }); } };
 
+/* ---- what it looks like (dot-looks.js) ---- */
+function look(k, now) { if (!DotLooks.L[k] || B.dataset.l === k) return; const l = DotLooks.L[k]; B.dataset.l = k; DotLooks.wear(document.documentElement, k); $('.skin').innerHTML = k === 'dot' ? '' : DotLooks.skin(k); $('.trim').innerHTML = l.face || ''; if (now) { me.classList.remove('turn'); void me.offsetWidth; me.classList.add('turn'); setTimeout(() => me.classList.remove('turn'), 750); feel('happy'); } } look('dot');
+
 /* ---- what Glide says ---- */
 const ON = {
+  look: m => look(m.v, m.now),
   hello: m => { keyHint = m.key; feel('happy'); speak(`Hi${m.name ? ' ' + m.name : ''}! ${m.ears === 'word' ? 'Say “Dot” and' : m.ears === 'always' ? 'Just' : 'Click me and'} tell me what to do.`, true); },
   ears: m => { const b = $('#mic'), off = m.mode === 'click'; b.hidden = off; b.classList.toggle('muted', !!m.muted); b.title = m.muted ? 'Muted. Click to listen again' : 'Listening. Click to mute'; b.setAttribute('aria-label', b.title); }, hint: m => { if (yn.hidden) return; $('#hint').textContent = m.text; $('#hint').hidden = false; },
   mood: m => { if (m.v === 'idle' && (typing || mood === 'happy')) return; feel(m.v); }, eyes: m => { mouse = m; if (mood === 'sleep') feel('idle'); else if (mood === 'idle') { clearTimeout(dozing); dozing = setTimeout(() => mood === 'idle' && feel('sleep'), 9e4); } gaze(m.x, m.y); }, level: m => B.style.setProperty('--lv', clamp(Math.sqrt(m.v) * 2.6, 0, 1).toFixed(2)),
