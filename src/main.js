@@ -320,7 +320,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
     if (params.partition === music.partition(isPrivate) && !song) { if (!music.attach(prefs, params, isPrivate)) e.preventDefault(); else kinds.push(false); return; } // the music player, see music.js
     // Pages never get Node, our preload bridge, or a session we did not choose.
     for (const k of Object.keys(prefs)) if (/^node/i.test(k)) delete prefs[k];
-    Object.assign(prefs, { preload: path.join(__dirname, 'guest.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, plugins: true, ...(test ? { disableHtmlFullscreenWindowResize: true } : {}) }); // a test never fills the real screen
+    Object.assign(prefs, { preload: path.join(__dirname, 'guest.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, plugins: true, ...(test && !process.env.CI ? { disableHtmlFullscreenWindowResize: true } : {}) }); // a test never fills the screen of somebody who is using it
     if (song) kinds.push(true), Object.assign(prefs, { autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false });
     else if (params.partition !== partition || !(isWeb(params.src) || params.src === 'about:blank')) e.preventDefault();
   });

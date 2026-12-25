@@ -21,7 +21,7 @@ const Cheats = (() => {
   async function tick() { // a game that the optimizer found is enough. With that one off, look here
     if (!S) return; const vis = visible().filter(page); for (const t of vis) watch(t); const t = vis.find(x => cfg().on && !Smooth.cfg().on && !game(x) && !x.loading && (x.tries || 0) < 5); if (t && !looking) { looking = true; t.tries = (t.tries || 0) + 1; const r = await glide.smooth('game', t.wcId).catch(() => null); looking = false; if (r && r.turns > .6 && page(t)) { of(t).game = true; watch(t); paintBar(); } }
   }
-  function bar(t, st) { const b = $('#addr-cheat'), on = !st && cfg().on && (game(t) || !!t.ch?.el); b.hidden = !on; b.classList.toggle('on', on && !!t.ch?.el); if (on) b.dataset.tip = 'Cheats  ' + show(); }
+  function bar(t, st) { const b = $('#addr-cheat'), on = !st && cfg().on && (game(t) || !!t.ch?.el); b.hidden = !on; b.classList.toggle('on', on && !!t.ch?.el); if (on) { b.dataset.tip = 'Cheats  ' + show(); if (t.wcId) watch(t); } } // the key works as soon as the button is there
 
   /* ---- the panel ---- */
   const W = 292, M = 12; let slot = null;
