@@ -32,7 +32,8 @@ module.exports = async ({ app, js, cmd, shot, ok, wait, U, guest }) => {
   ok('and stops there', await g.executeJavaScript('msg.value') === 'hello' && await sent() === 1);
   await ask([['do_steps', { steps: [{ tool: 'click', ref: 9999 }, { tool: 'press', key: 'Tab' }] }]]); console.log('stopped:', String(last()[2]).slice(0, 200)); ok('says where it stopped', /Step 1 of 2/.test(last()[2]));
 
-  await js(`(openTab('${U}/turns'),1)`); await wait(1300); const t = await guest(), box = await t.executeJavaScript(`(r=>[r.left,r.top,innerWidth])(c.getBoundingClientRect())`), t1 = Date.now();
-  await ask([['look_at_page', {}], ['do_steps', { steps: [{ tool: 'click', x: Math.round((box[0] + 60) * 1280 / box[2]), y: Math.round((box[1] + 60) * 1280 / box[2]) }], wait_change: 8 }]], 'play this');
+  await js(`(openTab('${U}/turns'),1)`); await wait(1300); const t = await guest(), box = await t.executeJavaScript(`(r=>[r.left,r.top,innerWidth])(c.getBoundingClientRect())`); await ask([['look_at_page', {}]]); const big = +(String(last()[2]).match(/picture is (\d+) by/) || [])[1] / box[2], t1 = Date.now(); // how much bigger the picture is than the page depends on the screen
+ 
+  await ask([['look_at_page', {}], ['do_steps', { steps: [{ tool: 'click', x: Math.round((box[0] + 60) * big), y: Math.round((box[1] + 60) * big) }], wait_change: 8 }]], 'play this');
   console.log('move and answer', Date.now() - t1, 'ms', String(last()[2]).slice(0, 300)); ok('a game: waits for the other side', await t.executeJavaScript('b.filter(Boolean).length') === 2); ok('and shows the new board', /image/.test(JSON.stringify(last())));
 };
