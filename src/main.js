@@ -26,7 +26,7 @@ app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/g
 
 const clip = require('./clip'), hands = require('./hands');
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), timers = require('./timers'), dot = require('./dot'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
-const smooth = require('./smooth'), games = require('./games');
+const smooth = require('./smooth'), games = require('./games'), cheats = require('./cheats');
 const OFFICE = require('./office-look');
 const { dress, siteOf } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
@@ -99,7 +99,8 @@ function prepareSession(partition, isPrivate) {
   if (prepared.has(partition)) return ses;
   prepared.add(partition); ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'results.js') }); // Glide's search page, ready before guest.js needs it
 
-  ses.webRequest.onBeforeRequest((d, cb) => {
+  ses.webRequest.onBeforeRequest((d, done) => {
+    const cb = d.webContentsId != null && /^wss?:/.test(d.url) ? r => { if (!r.cancel && !r.redirectURL) cheats.online(d.webContentsId, d.url); done(r); } : done; // a game with a live connection has other players in it: no cheats there
     if (d.resourceType === 'mainFrame' || !isWeb(d.url) && !/^wss?:/.test(d.url)) return cb({});
     const wc = d.webContentsId != null ? webContents.fromId(d.webContentsId) : null;
     const page = wc && !wc.isDestroyed() ? wc.getURL() : d.referrer;
@@ -210,7 +211,7 @@ function wirePage(wc, shellId) {
   wc.on('did-stop-loading', honest); wc.on('will-navigate', e => { if (!wc.isLoading() && signIn(e.url) && !wc.honestUA) { wc.honestUA = true; wc.setUserAgent(HONEST_UA); } });
   wheelKeys(wc, () => shells.get(shellId)); skipKey(wc);
   keySounds(wc, () => shells.get(shellId)); dressers.set(wc.id, dress(wc, () => ({ look: settings.look, dark: nativeTheme.shouldUseDarkColors || !!shells.get(shellId)?.isPrivate }))); if (shells.get(shellId)?.isPrivate) night(wc);
-  guests.set(wc.id, shellId); games.meet(wc, shellId);
+  guests.set(wc.id, shellId); games.meet(wc, shellId); cheats.meet(wc); cheats.shortcut(wc, () => settings.cheats, () => tell(wc.id, { type: 'cheats', id: wc.id, press: true }));
   lastInput.set(wc.id, 0);
   const id = wc.id;
   wc.on('input-event', (_e, input) => { if (/mouseDown|mouseUp|rawKeyDown|keyDown|gestureTap/i.test(input.type)) lastInput.set(id, Date.now()); });
@@ -371,7 +372,7 @@ handle('load', s => {
 handle('save', (s, state) => { if (!s.isPrivate) writeJSON('state.json', state); });
 handle('saveHistory', (s, h) => { if (!s.isPrivate) writeJSON('history.json', h); });
 handle('settings', (s, v) => {
-  settings.adblock = !!v.adblock; settings.name = String(v.name || '').slice(0, 60); settings.keys = !!v.keys; const was = settings.look; settings.look = ['Original', 'Brave'].includes(v.look) ? v.look : 'Glide'; if (was !== settings.look) { dressAll(); glassAll(); } settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
+  settings.adblock = !!v.adblock; settings.name = String(v.name || '').slice(0, 60); settings.keys = !!v.keys; settings.cheats = cheats.conf(v.cheats); const was = settings.look; settings.look = ['Original', 'Brave'].includes(v.look) ? v.look : 'Glide'; if (was !== settings.look) { dressAll(); glassAll(); } settings.allowSites = Array.isArray(v.allowSites) ? v.allowSites : [];
   if (!s.isPrivate && ['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
 });
 // The theme showing through pages: which pages, and how. Pages ask as they start, so there is no flash of the old look.
@@ -455,6 +456,8 @@ handle('mem', (s, id) => {
 smooth.start({ tell: (id, m) => { const w = shells.get(id)?.win; if (w && !w.isDestroyed()) w.webContents.send('ev', m); }, shellOf: id => guests.get(id), pages: () => [...guests.keys()].map(id => webContents.fromId(id)).filter(wc => wc && !wc.isDestroyed()),
   trusted: wc => { try { const o = new URL(wc.getURL()).origin; return Object.keys(perms).some(k => perms[k] && k.startsWith(o + '|') && /notifications|media/.test(k)); } catch { return true; } } });
 handle('smooth', (s, op, a, b) => { const wc = ['freeze', 'wake', 'game', 'px'].includes(op) ? pageOf(s, a) : null; if (op === 'known') return games.learn(s.win.webContents.id, a); if (op === 'game' || op === 'px') return wc && !smooth.still.has(wc.id) ? op === 'game' ? games.look(wc) : games.px(wc, +b || 0) : null; return op === 'watch' ? smooth.watch(s.win.webContents.id, +a || 0) : op === 'tight' ? smooth.tight() : op === 'freeze' ? wc && smooth.freeze(wc) : op === 'wake' ? smooth.wake(wc, true) : null; });
+cheats.start((id, m) => { const w = shells.get(guests.get(id))?.win; if (w && !w.isDestroyed()) w.webContents.send('ev', m); });
+handle('cheats', (s, op, id, a, b, c) => { const wc = pageOf(s, id), f = Object.hasOwn(cheats.ops, op) && cheats.ops[op]; return wc && f && !music.isPlayer(wc) && /^https?:/.test(wc.getURL()) ? f(wc, a, b, c) : null; });
 handle('permission', (_s, id, allow, remember) => { const f = pendingPerms.get(id); pendingPerms.delete(id); f?.(!!allow, !!remember); });
 handle('sitePerms', (_s, origin) => Object.keys(perms).filter(k => k.startsWith(origin + '|')).map(k => ({ key: k, name: k.split('|')[1], allow: perms[k] })));
 handle('forgetPerm', (_s, key) => { delete perms[key]; writeJSON('permissions.json', perms); });
