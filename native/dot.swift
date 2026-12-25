@@ -26,7 +26,12 @@ func box(_ r: CGRect) -> [Int] { [r.minX, r.minY, r.width, r.height].map { $0.is
 func clip(_ s: String, _ n: Int) -> String { let t = s.replacingOccurrences(of: "\u{FFFC}", with: ""); return t.count > n ? String(t.prefix(n)) + "…" : t }
 
 var refs: [Int: AXUIElement] = [:], nextRef = 1, order: [Int] = []
-func keep(_ e: AXUIElement) -> Int { let r = nextRef; nextRef += 1; refs[r] = e; order.append(r); if order.count > 2400 { for o in order.prefix(1200) { refs[o] = nil }; order.removeFirst(1200) }; return r }
+var known: [CFHashCode: [Int]] = [:] // the same thing keeps its number, so Glide only has to say what changed
+func keep(_ e: AXUIElement) -> Int {
+  let h = CFHash(e); if let l = known[h], let r = l.first(where: { refs[$0].map { CFEqual($0, e) } ?? false }) { return r }
+  let r = nextRef; nextRef += 1; refs[r] = e; known[h, default: []].append(r); order.append(r)
+  if order.count > 6000 { for o in order.prefix(3000) { if let x = refs[o] { let k = CFHash(x); known[k]?.removeAll { $0 == o }; if known[k]?.isEmpty == true { known[k] = nil } }; refs[o] = nil }; order.removeFirst(3000) }; return r
+}
 func el(_ a: J) throws -> AXUIElement { guard let r = a["ref"] as? Int, let e = refs[r] else { throw Oops("That ref is gone. Use see again.") }; return e }
 
 let NAMES = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPosition", "AXSize", "AXEnabled", "AXFocused", "AXHelp", "AXPlaceholderValue", "AXSelected", "AXChildren", "AXTitleUIElement"]
@@ -154,7 +159,7 @@ func run(_ op: String, _ a: J) throws -> J {
   case "deny": deny = Set((a["ids"] as? [String] ?? []).map { $0.lowercased() }); return [:]
   case "front": var o = about(front()); if AXIsProcessTrusted(), let f = front(), !closedTo(f.processIdentifier), let w = mainWindow(appEl(f.processIdentifier)) { o["title"] = clip(str(attr(w, "AXTitle")), 160); if let r = frameOf(w) { o["at"] = box(r) } }; return o
   case "see":
-    let f = try ready(a), p = f.processIdentifier, e = appEl(p), end = Date().addingTimeInterval(2.6); var o = about(f), l: [J] = [], cut = false
+    let f = try ready(a), p = f.processIdentifier, e = appEl(p), end = Date().addingTimeInterval(1.5); var o = about(f), l: [J] = [], cut = false
     if let w = mainWindow(e) { o["title"] = clip(str(attr(w, "AXTitle")), 160); let r = frameOf(w); if let r { o["at"] = box(r) }; let q = walk(w, in: r, max: a["max"] as? Int ?? 260, until: end); l = q.list; cut = q.cut }
     for k in (attr(e, "AXChildren") as? [AnyObject] ?? []).compactMap({ isEl($0) }) where str(attr(k, "AXRole")) == "AXMenu" { let q = walk(k, in: nil, max: 90, until: end); l = q.list + l } // a menu that is open now
     if let b = isEl(attr(e, "AXMenuBar")) { for m in (attr(b, "AXChildren") as? [AnyObject] ?? []).compactMap({ isEl($0) }) where (attr(m, "AXSelected") as? Bool) == true { l = walk(m, in: nil, max: 90, until: end).list + l } }
@@ -171,7 +176,7 @@ func run(_ op: String, _ a: J) throws -> J {
       if typing, !secret(m), AXUIElementSetAttributeValue(e, "AXFocused" as CFString, kCFBooleanTrue) == .success, front()?.processIdentifier == pid, let g = focused(pid), CFEqual(g, e), !stay { return ["how": "quiet"] }; p = CGPoint(x: r.midX, y: r.midY)
     } else { p = try point() }
     _ = try owner(p); try turn(); _ = try owner(p); borrowing(stay) { press(p, right ? .right : .left, n) }; return ["how": "mouse"]
-  case "drag": let p = try point(), q = try point("x2", "y2"); _ = try owner(p); _ = try owner(q); try turn(); borrowing { mouse(.mouseMoved, p); nap(60); mouse(.leftMouseDown, p); nap(180); for i in 1...24 { let k = Double(i) / 24, s = k * k * (3 - 2 * k); mouse(.leftMouseDragged, CGPoint(x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s)); nap(14) }; nap(220); mouse(.leftMouseUp, q) }; return [:]
+  case "drag": let p = try point(), q = try point("x2", "y2"); _ = try owner(p); _ = try owner(q); try turn(); borrowing { mouse(.mouseMoved, p); nap(60); mouse(.leftMouseDown, p); nap(110); for i in 1...16 { let k = Double(i) / 16, s = k * k * (3 - 2 * k); mouse(.leftMouseDragged, CGPoint(x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s)); nap(12) }; nap(110); mouse(.leftMouseUp, q) }; return [:]
   case "scroll": let p = try point(); _ = try owner(p); try turn(); let dy = num("dy") ?? 0, dx = num("dx") ?? 0, n = 12; borrowing { mouse(.mouseMoved, p); nap(30); for _ in 0..<n { let e = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: Int32(-dy / Double(n)), wheel2: Int32(-dx / Double(n)), wheel3: 0); e?.location = p; post(e); nap(14) } }; return [:]
   case "type":
     let f = try ready(a); if IsSecureEventInputEnabled() { throw Oops("secret") }; if let e = focused(f.processIdentifier), secret(many(e)) { throw Oops("secret") }; try turn(); _ = try ready(["pid": Int(f.processIdentifier)])
@@ -187,6 +192,8 @@ func run(_ op: String, _ a: J) throws -> J {
     var at = b; for w in path { let l = kids(at); guard let n = l.first(where: { same(str(attr($0, "AXTitle"))) == same(w) }) ?? l.first(where: { !same(w).isEmpty && same(str(attr($0, "AXTitle"))).hasPrefix(same(w)) }) else { throw Oops("There is no “\(w)” there. It has: \(l.map { str(attr($0, "AXTitle")) }.filter { !$0.isEmpty }.prefix(60).joined(separator: ", "))") }; at = n }
     let l = kids(at); if a["press"] as? Bool == true { if !l.isEmpty { throw Oops("“\(path.last ?? "")” is a menu. Say which item in it.") }; if (attr(at, "AXEnabled") as? Bool) == false { throw Oops("“\(path.last ?? "")” is switched off right now.") }; AXUIElementPerformAction(at, "AXPress" as CFString); mine = Date(); return ["pressed": str(attr(at, "AXTitle"))] }
     return ["title": str(attr(at, "AXTitle")), "leaf": l.isEmpty, "items": l.compactMap { e -> J? in let t = str(attr(e, "AXTitle")); if t.isEmpty { return nil }; var o: J = ["t": t]; if (attr(e, "AXEnabled") as? Bool) == false { o["off"] = true }; if !kids(e).isEmpty { o["more"] = true }; if !str(attr(e, "AXMenuItemMarkChar")).isEmpty { o["on"] = true }; return o }]
+  case "who": // which apps have something on the screen now. Quick, unlike windows
+    let w = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [J] ?? []; let p = Set(w.filter { ($0["kCGWindowLayer"] as? Int ?? 0) == 0 }.compactMap { $0["kCGWindowOwnerPID"] as? Int }); return ["list": p.map { ["bid": bundle(pid_t($0))] as J }]
   case "windows": return ["list": windows(), "screens": screens()]
   case "window":
     let e = try el(a), p = pidOf(e); try allowed(p); let how = a["how"] as? String ?? "front"; guard let r = onMain({ NSRunningApplication(processIdentifier: p) }) else { throw Oops("That app closed.") }

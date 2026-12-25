@@ -18,7 +18,7 @@ function find() {
 // Which of its models: the newest it offers for everyday work, and its most capable one for hard things. Names change, so they come from Codex itself.
 function choose(models, level) {
   const l = models.filter(m => !m.hidden), best = l.find(m => m.isDefault) || l[0], v = m => (m.model.match(/(\d+(?:\.\d+)?)/) || [, 0])[1], fast = l.filter(m => /sol|mini|fast/i.test(m.model)).sort((a, b) => v(b) - v(a))[0] || best, m = level === 'deep' ? best : fast; if (!m) return {};
-  const want = { quick: 'low', normal: 'medium', deep: 'high' }[level], can = (m.supportedReasoningEfforts || []).map(e => e.reasoningEffort || e.effort || e); return { model: m.model, ...(!can.length || can.includes(want) ? { effort: want } : {}) };
+  const want = { quick: 'low', swift: 'low', normal: 'medium', deep: 'high' }[level], can = (m.supportedReasoningEfforts || []).map(e => e.reasoningEffort || e.effort || e); return { model: m.model, ...(!can.length || can.includes(want) ? { effort: want } : {}) };
 }
 const why = e => { const c = typeof e?.codexErrorInfo === 'string' ? e.codexErrorInfo : Object.keys(e?.codexErrorInfo || {})[0] || '', t = String(e?.message || ''); return Object.assign(new Error(t || c), { kind: /usageLimit|SpendLimit|rateLimit/i.test(c) || /usage limit|rate limit/i.test(t) ? 'limit' : /unauthorized/i.test(c) || /log ?in|sign ?in|401/i.test(t) ? 'signin' : /Overloaded|Capacity/i.test(c) ? 'busy' : /Connection|Disconnected|TooManyFailed/i.test(c) ? 'net' : '' }); };
 

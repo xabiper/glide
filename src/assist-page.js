@@ -79,6 +79,9 @@ module.exports = `(() => {
     mode() { return [...document.querySelectorAll('button,[role=button],[role=menuitem],[role=combobox]')].map(e => label(e)).find(t => t.length < 60 && /\\b(viewing|view only|reading view|read.?only|request edit access)\\b/i.test(t)) || ''; },
     usable(x, y) { let e = document.elementFromPoint(x, y); while (sh(e)?.elementFromPoint(x, y) && sh(e).elementFromPoint(x, y) !== e) e = sh(e).elementFromPoint(x, y); return info(e?.closest?.(SEL) || e); },
     state(ref) { const e = get(ref); return e ? { on: e.checked ?? e.getAttribute('aria-checked') === 'true' } : null; },
+    // Is a big part of what is on screen a picture, a game or a board, where words say little?
+    size() { const b = document.body; return b ? [document.getElementsByTagName('*').length, b.textContent.length, scrollY | 0].join(' ') : '0'; }, // the same twice means the page has settled
+    visual() { const W = innerWidth, H = innerHeight; for (const e of document.querySelectorAll('canvas,video,svg,img,[class*=board i],[id*=board i],[class*=piece i],[class*=game i]')) { const r = e.getBoundingClientRect(), w = Math.min(W, r.right) - Math.max(0, r.left), h = Math.min(H, r.bottom) - Math.max(0, r.top); if (w > 0 && h > 0 && w * h > W * H * .13 && !(/^(IMG|DIV|SECTION|MAIN|BODY|UL)$/.test(e.tagName) && (e.innerText || '').length > 700)) return true; } return false; },
     read(from) {
       const t = words().replace(/[ \\t]+/g, ' ').replace(/\\n{3,}/g, '\\n\\n'), vh = innerHeight, list = [];
       for (const e of all(document)) { const r = seen(e); if (!r) continue; list.push([e, r]); }

@@ -22,7 +22,7 @@ window.rouse = () => { if (!worker && setup) boot(setup).catch(e => say({ t: 'er
 window.boot = o => new Promise((res, rej) => {
   setup = null; worker = new Worker('/worker.js', { type: 'module' }); worker.onerror = e => rej(new Error(e.message));
   worker.onmessage = ({ data: m }) => { if (m.t === 'loaded') { if (!o.tags || m.id === 'tags') { window.tags = !!o.tags; setup = o; ready(worker); res(true); } else worker.postMessage({ t: 'loadTags', id: 'tags', ...o.tags }); return; } if (m.t === 'error' && (!m.id || m.id === 'tags')) return rej(new Error(m.message)); if (!starts.has(m.id)) return; waiting--; const [from, to] = starts.get(m.id); starts.delete(m.id); say(m.t === 'text' ? { t: 'text', text: m.text, from, to, ms: m.ms, language: m.language, left: waiting } : { t: 'trouble', message: m.message }); finish(); };
-  worker.postMessage({ t: 'load', ...o, threads: self.crossOriginIsolated ? Math.max(1, Math.min(4, navigator.hardwareConcurrency - 3)) : 1 });
+  worker.postMessage({ t: 'load', ...o, threads: self.crossOriginIsolated ? Math.max(1, Math.min(o.parakeet ? 6 : 4, navigator.hardwareConcurrency - 3)) : 1 });
 });
 window.start = async () => {
   stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: 64, height: 64, frameRate: 1 }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); for (const t of stream.getVideoTracks()) t.stop(); // only the sound is wanted

@@ -7,11 +7,14 @@ window.mic = (() => {
   const gone = new Map(), known = new WeakSet(), hook = w => { if (known.has(w)) return; known.add(w); w.addEventListener('message', ({ data: m }) => { gone.get(m.id)?.(m); gone.delete(m.id); }); };
   let sleep = null; const later = () => { clearTimeout(sleep); sleep = setTimeout(() => busy || waiting || gone.size || told || on && !wide ? later() : window.nap(), api.nap); };
   const job = (t, audio) => new Promise(done => { const id = 'mic' + ++jobs; gone.set(id, done); worker.postMessage({ t, id, audio, hint: api.hint }); });
-  async function read(audio) { later(); window.rouse(); hook(await window.booted); /* the model may still be loading while they already talk */ const [w, k] = await Promise.all([job('hear', audio), window.tags ? job('tag', audio) : null]); return w.t === 'text' ? { t: 'text', text: w.text, tags: k?.tags || [], ms: w.ms + (k?.ms || 0) } : { t: 'error', message: w.message }; }
+  async function read(audio) { later(); window.rouse(); hook(await window.booted); /* the model may still be loading while they already talk */ const w = await job('hear', audio), k = window.tags && (w.text || '').split(/\s+/).length < 9 ? await job('tag', audio) : null; /* a whole sentence speaks for itself, a sound or a few words don't */ return w.t === 'text' ? { t: 'text', text: w.text, tags: k?.tags || [], ms: w.ms + (k?.ms || 0) } : { t: 'error', message: w.message }; }
   const join = () => { const a = new Float32Array(len); let o = 0; for (const b of buf) { a.set(b, o); o += b.length; } return a; };
   // Starts reading as soon as it gets quiet. If they go on talking that try is thrown away, otherwise the answer is there sooner.
-  function peek(min) { if (!early && voiced >= min * RATE && still >= .5 * RATE && busy < 1) { busy++; early = read(join()); early.finally(() => busy--); } }
-  const result = () => { const r = early || read(join()); early = null; return r; };
+  // What that try says also tells how long to wait: “open the” is not finished, “Open Roblox.” is.
+  let sofar = null; const MORE = /(?:^|[\s,])(?:and|or|but|to|the|a|an|my|your|of|with|for|from|um+|uh+|because|if|is|are|i|i[’']m|can you|could you|its|it[’']s|then|also|like)\W*$|,\s*$|(?:\.\.\.|…)$/i, DONE = /[\p{L}\p{N}][.!?]+["”’)]*$/u;
+  const pause = () => (sofar === null ? 1.15 : MORE.test(sofar) ? 2.3 : DONE.test(sofar) ? .72 : 1.05) * RATE;
+  function peek(min) { if (!early && voiced >= min * RATE && still >= .36 * RATE && busy < 1) { busy++; sofar = null; const mine = early = read(join()); mine.then(m => { if (early === mine && m.t === 'text') sofar = m.text; }); mine.finally(() => busy--); } }
+  const result = () => { const r = early || read(join()); early = null; sofar = null; return r; };
   function end() { // hands over what was said
     if (!on) return; close(); if (voiced < .22 * RATE) { buf = []; early = null; return say({ t: 'nothing' }); }
     const mine = turn, r = result(); buf = []; say({ t: 'thinking' }); r.then(m => { if (mine === turn) say(m); });
@@ -22,14 +25,14 @@ window.mic = (() => {
     waiting++; r.then(m => { waiting--; if (on && wide && mine === turn) say(m.t === 'text' ? m : { t: 'nothing' }); });
   }
   function takeWide(a) {
-    const r = rms(a), loud = r > Math.max(.006, floor * 2.4); if (!loud) floor = Math.min(.05, floor * .92 + r * .08); else if (len > 6 * RATE) floor += (Math.min(.05, r) - floor) * .008; /* a fan or music: get used to it */ buf.push(a); len += a.length; if (loud) { voiced += a.length; still = 0; early = null; if (told) say({ t: 'level', v: r }); } else still += a.length;
+    const r = rms(a), loud = r > Math.max(.006, floor * 2.4); if (!loud) floor = Math.min(.05, floor * .92 + r * .08); else if (len > 6 * RATE) floor += (Math.min(.05, r) - floor) * .008; /* a fan or music: get used to it */ buf.push(a); len += a.length; if (loud) { voiced += a.length; still = 0; early = null; sofar = null; if (told) say({ t: 'level', v: r }); } else still += a.length;
     if (voiced < .3 * RATE) { if (still > .7 * RATE) voiced = 0; while (!voiced && len > .8 * RATE && buf.length > 1) len -= buf.shift().length; return; }
-    if (!told) { told = true; window.rouse(); say({ t: 'hearing' }); } peek(.3); if (still > 1.05 * RATE || len > 20 * RATE) hand();
+    if (!told) { told = true; window.rouse(); say({ t: 'hearing' }); } peek(.3); if (still > pause() || len > 20 * RATE) hand();
   }
   function take(a) {
-    if (on && wide) return takeWide(a); if (!on) return; const r = rms(a), loud = r > Math.max(.006, floor * 2.4); if (!loud) floor = Math.min(.05, floor * .92 + r * .08); say({ t: 'level', v: r }); buf.push(a); len += a.length; if (loud) { voiced += a.length; still = 0; early = null; } else still += a.length;
+    if (on && wide) return takeWide(a); if (!on) return; const r = rms(a), loud = r > Math.max(.006, floor * 2.4); if (!loud) floor = Math.min(.05, floor * .92 + r * .08); say({ t: 'level', v: r }); buf.push(a); len += a.length; if (loud) { voiced += a.length; still = 0; early = null; sofar = null; } else still += a.length;
     if (voiced < .22 * RATE) { if (len >= WAIT) return end(); if (still > RATE) { voiced = 0; } while (len > 6 * RATE && buf.length > 5) { len -= buf[0].length; buf.shift(); quiet += a.length; } if (quiet + len > WAIT) end(); return; } // nothing said yet: keep only the last moments
-    peek(.22); if (still > 1.15 * RATE || len > MAX) end();
+    peek(.22); if (still > pause() || len > MAX) end();
   }
   let quiet = 0;
   const api = {

@@ -44,7 +44,7 @@ fs.writeFileSync(path.join(root, 'THIRD-PARTY-NOTICES.txt'), [
   'More about what is inside ONNX Runtime: https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt',
   'Keyboard sounds from Mechvibes (https://mechvibes.com), by Hai Nguyen, under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: cut into presses and releases, and evened out. The other sounds and the photos are CC0. Who made each one is in ui/media/CREDITS.txt.',
   'The speech model (Whisper base by OpenAI, Apache-2.0) is not included. Glide downloads it the first time Notes or Dot has to listen.',
-  'Dot’s sharper hearing and its voices are not included either. Glide downloads them when someone asks for them in Settings: Whisper small by OpenAI (Apache-2.0), the Audio Spectrogram Transformer by MIT (BSD-3-Clause), and Supertonic 3 by Supertone (code MIT, model BigScience Open RAIL-M, whose use restrictions apply to everyone who uses the voices: https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE).',
+  'Dot’s sharper hearing and its voices are not included either. Glide downloads them when someone asks for them in Settings: Parakeet TDT 0.6b v3 by NVIDIA (CC BY 4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3, converted to ONNX and made smaller by istupakov), the Audio Spectrogram Transformer by MIT (BSD-3-Clause), and Supertonic 3 by Supertone (code MIT, model BigScience Open RAIL-M, whose use restrictions apply to everyone who uses the voices: https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE).',
   ...[...groups].map(([text, titles]) => `${line}\n${titles.join('\n')}\n${line}\n\n${text}`),
 ].join('\n\n') + '\n');
 console.log(parts.length, 'packages,', groups.size, 'licence texts');

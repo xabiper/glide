@@ -46,7 +46,9 @@ With both, Glide picks who answers and how hard it thinks (or set the effort you
 
 It has a hand and a cursor of its own, so you can keep typing or use another tab while it works. When you say something like “click on this text box”, it puts your own typing cursor there instead.
 
-Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. It isn't available in incognito.
+Glide asks before it clicks anything that looks like it sends, buys, deletes or signs up, and it won't type into password or card fields. **How much it asks** is up to you, under the text box: *Safe* asks every time, *Medium* is the standard, *Full* goes ahead, and *Custom* lets you pick. Money, erasing for good, giving access and the terminal are always a question. It isn't available in incognito.
+
+It does several steps in one go, and on games and boards it gets a new picture with every step, so it can take its turn as soon as the other side has moved.
 
 It can write in documents too: Word, OneNote, Google Docs, Notion and other editors. It types like a person, keeps what is there, and makes headings, lists and bold text. It also fills in forms and spreadsheets, uses keyboard shortcuts, and checks whether what it did worked. For schoolwork it helps and gives feedback, but it doesn't write the assignment.
 
@@ -58,12 +60,14 @@ A small round helper with eyes that sits at the top of your screen and can use y
 
 - **What macOS has to allow:** Accessibility so it can click and type, Screen Recording so it can see pictures and games, and the microphone so you can talk to it. The Dot page takes you to each one.
 - **On Windows:** there is nothing to allow except the microphone. Dot can’t use apps that run as administrator, and it stays out of Windows Settings and Family Safety.
-- **It asks first** before it sends, deletes, buys, closes or quits something, and the first time it uses an app you didn't mention.
+- **How much it asks** is up to you. *Safe* asks every time. *Medium* asks before it sends, deletes, buys, closes or quits something, and the first time it uses an app you didn't mention. *Full* just does it. *Custom* lets you choose per kind of thing. Money, erasing for good and giving access are always a question.
+- **It keeps watching the screen while it works**, so it doesn't stop to look before every step, and it does several steps in one go. The Mac shows its screen recording dot during that time.
+- **Its settings open right next to it:** point at Dot and press the sliders. They are in Glide's Settings too.
 - **It stays out of** passwords, Screen Time, System Settings, permission windows, installers and the command line, and never opens a file that runs something. Glide checks that itself for every action.
 - **You come first:** when you use the mouse or keyboard, it waits.
 - **Ten looks** in Settings: the classic one, a cat, a ghost, a robot, a one-eyed monster, a frog, a slime, a planet, a flame and a penguin. Or just say “turn into a cat”.
 - **When it listens** is up to you: only after a click, when someone says “Dot”, or always. With the last two the microphone stays open, a small microphone shows on Dot, and a click on that mutes it.
-- **Sharper hearing** (354 MB, in Settings) gets more words right and also knows a groan, a laugh, a sigh or a shout, so Dot can react to it. It needs a graphics chip that can run it, and about 3 GB of memory while someone talks. It lets go of that when it’s quiet. It runs [Whisper small](https://huggingface.co/openai/whisper-small) and an [audio classifier from MIT](https://huggingface.co/MIT/ast-finetuned-audioset-10-10-0.4593).
+- **Sharper hearing** (712 MB, in Dot's settings) gets far more words right, waits when you're in the middle of a sentence, and also knows a groan, a laugh, a sigh or a shout, so Dot can react to it. It works without a special graphics chip, on computers with 8 GB of memory or more, and uses about 1.6 GB while it's awake. It runs [Parakeet TDT 0.6b v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0, in the [ONNX version by istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx)) and an [audio classifier from MIT](https://huggingface.co/MIT/ast-finetuned-audioset-10-10-0.4593).
 - **A voice** (401 MB, in Settings) if you want Dot to talk back: five female and five male ones, with a tone that fits what it says. They are computer voices made on your own computer with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), which has [rules for how it may be used](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE): not to trick, harass or harm people, for example.
 - It thinks with the same Claude or Codex app as the assistant. Your voice is turned into text on your computer.
 

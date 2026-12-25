@@ -1,6 +1,30 @@
 {
  "ears": [
   {
+   "name": "parakeet-v3",
+   "repo": "istupakov/parakeet-tdt-0.6b-v3-onnx",
+   "revision": "14bad591109f9512ad41f964d38c55b3c5d4a67e",
+   "files": [
+    ["config.json", 221, "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c"],
+    ["vocab.txt", 93939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"],
+    ["nemo128.onnx", 138778, "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07"],
+    ["decoder_joint-model.int8.onnx", 23543873, "4a4a463225c6fb65618ce2d26b4a38e825a372a170b7dcbc1cd23a3e6d6dc5b0"],
+    ["encoder-model.int8.onnx", 636386400, "9aae7296cc0207f48dab8f983a8a359ec21cf7bdc224d0e70af1a817681cc441"]
+   ]
+  },
+  {
+   "name": "ast",
+   "repo": "Xenova/ast-finetuned-audioset-10-10-0.4593",
+   "revision": "249a1fbf0286b40e7f1ed687a8ae396997bf7dc6",
+   "files": [
+    ["config.json", 26792, "49d0dce922da23685787c73a874d9b1ffa97297f8cc4dc0a4e8bef219725e44d"],
+    ["preprocessor_config.json", 297, "8d04ba5a9c6fca5d39d0de2b1fd05ecf79deb589fbba279728bbebac39934231"],
+    ["onnx/model_q4f16.onnx", 51381925, "93dda91efb2b0616ca353c0a0b46b4f84d2164f9fbd0af4c9183c16436418a05"]
+   ]
+  }
+ ],
+ "before": [
+  {
    "name": "whisper-small",
    "repo": "onnx-community/whisper-small",
    "revision": "36050c46d777d46dc4b5f43f6d90574fc38f8732",

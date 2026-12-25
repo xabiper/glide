@@ -69,5 +69,10 @@ const file = p => WIN ? filew(p) : RUNS.test(String(p).replace(/\/+$/, '')) ? no
 const words = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 // Did the person name this app themselves? Then using it needs no question.
 function named(app, said) { const s = ` ${words(said)} `, a = words(app); if (!a) return false; if (s.includes(` ${a} `)) return true; const w = a.split(' ').filter(x => x.length > 3 && !/^(microsoft|google|apple|adobe|desktop|player|app|studio)$/.test(x)); return w.some(x => s.includes(` ${x} `)); }
+// How much it asks (Settings). Every question belongs to one group. 'grave' covers money, erasing for good and giving access: that is a question in every mode, and what it never touches stays closed in every mode.
+const GROUPS = ['apps', 'send', 'delete', 'close', 'change'], MODES = ['safe', 'medium', 'full', 'custom'];
+const OF = [['grave', /\b(?:buy|pay|purchase|order|checkout|donate|transfer|subscribe|robux|comprar|pagar|empty|erase|format|reset|uninstall|deactivate|allow|authori[sz]e|grant|install)\b/i], ['delete', /\b(?:delete|remove|trash|discard|don.?t save|replace|restore|revert|unfriend|kick|ban|block|eliminar|borrar)\b/i], ['close', /\b(?:quit|close|end task|sign ?out|log ?out|hibernate|shut ?down|restart|sleep|leave|eject)\b/i], ['send', /\b(?:send|submit|post|publish|tweet|reply|share|comment|message|invite|call|report|go live|streaming|press return|press keys|enviar|publicar)\b/i]];
+const group = word => OF.find(([, re]) => re.test(word || ''))?.[0] || 'change';
+const asks = (g, set = {}) => { const m = MODES.includes(set.mode) ? set.mode : 'medium'; return g === 'grave' || m === 'safe' || m === 'medium' || m === 'custom' && set.custom?.[g] !== false; };
 const yes = /^\W*(?:yes|yeah|yea|yep|yup|ya|sure|ok|okay|do it|go ahead|go for it|please do|allow|s[ií]|dale)\b/i, nope = /^\W*(?:no|nope|nah|stop|don.?t|cancel|wait|never ?mind)\b/i;
-module.exports = { win(v) { WIN = v; }, WINDOWS, CLOSED, closed, click, key, type, menu, file, named, lines, chat, yes, nope };
+module.exports = { GROUPS, MODES, group, asks, win(v) { WIN = v; }, WINDOWS, CLOSED, closed, click, key, type, menu, file, named, lines, chat, yes, nope };
