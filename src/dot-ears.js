@@ -49,5 +49,13 @@ const LANGS = [['ko', /[\uac00-\ud7af]/], ['ja', /[\u3040-\u30ff]/], ['ru', /[\u
 const langOf = t => LANGS.find(([, re]) => re.test(t))?.[0] || 'en';
 const same = (a, b) => { const x = tokens(a), y = new Set(tokens(b)); return x.length > 0 && x.filter(w => y.has(w)).length / x.length >= .6; }; // did it only hear itself?
 
+/* ---------- being talked to in the middle of a job ---------- */
+const LEAD = '(?:(?:no|ok|okay|please|just|hey|oh|um|uh|and|dot)\\W+)*', TAIL = w => `(?:\\W+(?:${w}))*\\W*$`;
+const STOP = new RegExp(`^\\W*${LEAD}(?:stop|cancel|never ?mind|enough|shut up|that[’']?s enough|forget (?:it|that|about it)|abort|para|detente|alto)${TAIL('it|that|this|now|right|please|dot|doing|everything|working|there|stop|enough|all|of')}`, 'i');
+const PAUSE = new RegExp(`^\\W*${LEAD}(?:wait|hold on|hold up|hang on|pause|(?:give me |just )?(?:a|one) (?:sec|second|moment|minute)|not yet|espera)${TAIL('wait|please|now|dot|up|there|for|a|one|me|it|just|sec|second|moment|minute|on|hold|un|momento')}`, 'i');
+const GO = new RegExp(`^\\W*${LEAD}(?:(?:you can )?(?:go on|go ahead|continue|carry on|keep going|resume|go|proceed)|sigue|contin[uú]a)${TAIL('now|please|dot|then|with|it|that|on')}`, 'i');
+const TURN = /^\W*(?:(?:hey|ok|okay|oh|um|uh|dot|please|and|but)\W+)*(?:no|nope|nah|not|don[’']?t|stop|wait|hold on|hang on|undo|go back|cancel)\b|\b(?:instead|actually|wrong|i meant|i said|not that|not this|the other|rather|undo|go back|changed my mind)\b/i; // changes what it is about to do, so the next step waits
+const aside = t => STOP.test(t) ? 'stop' : PAUSE.test(t) ? 'pause' : GO.test(t) ? 'go' : TURN.test(t) ? 'turn' : 'more';
+
 const VOICES = { F1: ['Nora', 'warm'], F2: ['Zoe', 'bright'], F3: ['Maya', 'calm'], F4: ['Lily', 'light'], F5: ['June', 'soft'], M1: ['Leo', 'light'], M2: ['Max', 'deepest'], M3: ['Theo', 'deep'], M4: ['Sam', 'clear'], M5: ['Gus', 'round'] };
-module.exports = { HINT, mean, told, shown, TONE, plain, ready, langOf, same, VOICES };
+module.exports = { HINT, mean, told, shown, TONE, plain, ready, langOf, same, aside, VOICES };

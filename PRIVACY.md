@@ -33,7 +33,7 @@ Incognito windows don't save history, and their cookies are removed when you clo
 | Notes or Dot has to listen for the first time | A request to download the speech model (about 100 MB) | Hugging Face | Only happens if you start it |
 | You get Dot’s sharper hearing or its voices in Settings | A request to download them (712 MB and 401 MB). After that both work without the internet | Hugging Face | Only happens if you press the button |
 
-As with any request on the internet, these services can see your IP address. When Notes listens to a page, the sound is turned into text on your computer and is not sent anywhere. Only the words are.
+As with any request on the internet, these services can see your IP address. When Notes listens to a page, the sound is turned into text on your computer and is not sent anywhere. Only the words are. The same goes for Dot. If you start Dot by voice, its microphone stays open until it has finished, plus up to 25 seconds after it asks you something, so you can add to what you said. What it hears in that time, also from other people nearby, can go to Claude or Codex as text. You can switch this off in Dot's settings, under Hearing.
 
 Their own policies: [Apple](https://www.apple.com/legal/privacy/), [Google and YouTube](https://policies.google.com/privacy), [Audius](https://audius.co/legal/privacy-policy), [DuckDuckGo](https://duckduckgo.com/privacy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Anthropic](https://www.anthropic.com/legal/privacy), [Hugging Face](https://huggingface.co/privacy).
 

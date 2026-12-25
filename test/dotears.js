@@ -30,6 +30,6 @@ module.exports = async ({ js, ok, wait, shot }) => {
   mic.on({ t: 'error', message: 'NotFoundError' }); mic = null; ok('comes back when the microphone does', await until(() => mic?.wide, 7000));
 
   if (await js(`$('#prefs').hidden`)) { await js(`(prefs('Dot'),1)`); await wait(500); } await pick('Always'); ok('always: no name needed', await heard('open the calculator please')); ok('but not every little noise', !await heard('Thank you.') && !await heard('Hmm') && !await heard('[MUSIC]')); await shot('always');
-  run([['wait', 1500], ['say', 'Done.']]); await wait(300); const was = X.state().job; await say('and then my brother walked in'); ok('one thing at a time', was && !/brother/.test(await ui('document.body.innerText'))); await idle();
+  run([['wait', 1500], ['say', 'Done.']]); await wait(300); const was = X.state().job; await say('my brother just walked in'); ok('hears it while it works, and goes on', was && busy() && /brother/.test(await at('#you'))); await idle();
   await pick('On click'); ok('back to clicks: closed', !mic && !X.state().wide && !await at('#mic')); await D.turn(false); await wait(200); ok('off means no microphone', !mic);
 };
