@@ -11,7 +11,7 @@ module.exports = async ({ js, cmd, ok, wait, U, wc, shot }) => {
     for (const k in spots) { cmd('address'); await wait(700); if (!ai && k === 'page') await shot('open'); const was = await shut('#bar'); await click(...spots[k]); ok(`address bar closes: click on ${k}${n}`, !was && await shut('#bar')); if (!await shut('#bar')) { console.log(await js(`(()=>{const e=document.elementFromPoint(${spots[k]});return e.tagName+'#'+e.id+'.'+e.className})()`)); await js('closeBar()'); await wait(400); } }
   }
   const p = await box('.pane.on'), far = [p[0] + 60, p[3] - 60];
-  await js(`$('#b-prefs, [data-cmd=settings]')?.click()`); await js(`$('#prefs').hidden && prefs()`); await wait(600); await click(...far); console.log('settings:', JSON.stringify(far), JSON.stringify(await box('#prefs')), await js(`(e=>e?.tagName+'#'+e?.id+'.'+e?.className)(document.elementFromPoint(${far}))`)); ok('settings close', await shut('#prefs'));
+  await js(`$('#b-prefs, [data-cmd=settings]')?.click()`); await js(`$('#prefs').hidden && prefs()`); await wait(600); await click(p[2] - 30, p[3] - 60); console.log('settings:', JSON.stringify(far), JSON.stringify(await box('#prefs')), await js(`(e=>e?.tagName+'#'+e?.id+'.'+e?.className)(document.elementFromPoint(${far}))`)); ok('settings close', await shut('#prefs'));
   if (!await js(`$('#ai').hidden`)) { cmd('assistant'); await wait(900); } // the history panel can cover a small window's whole page otherwise
   const q = await box('.pane.on'); await js('library()'); await wait(600); const lib = await box('#library'), free = [Math.min(q[0] + 60, lib[0] - 20), q[3] - 60];
   await click(...free); ok('history closes', await shut('#library'));
