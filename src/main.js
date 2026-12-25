@@ -26,6 +26,7 @@ app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/g
 
 const clip = require('./clip'), hands = require('./hands');
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), timers = require('./timers'), dot = require('./dot'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
+const smooth = require('./smooth');
 const OFFICE = require('./office-look');
 const { dress, siteOf } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
@@ -341,7 +342,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
     if (win.parted || parted) return; const l = pagesOf(wid); if (!l.length) return; e.preventDefault(); if (win.parting) return; win.parting = true;
     lastWords(l).then(() => { win.parted = true; if (!win.isDestroyed()) win.close(); });
   });
-  win.on('closed', () => { shells.delete(wid); if (!shells.size) { music.shut(); if (dot.up) setImmediate(lastGone); /* Dot's own little window doesn't count */ } if (isPrivate) { for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); comeBack(); } });
+  win.on('closed', () => { shells.delete(wid); smooth.gone(wid); if (!shells.size) { music.shut(); if (dot.up) setImmediate(lastGone); /* Dot's own little window doesn't count */ } if (isPrivate) { for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); comeBack(); } });
   win.loadFile(path.join(__dirname, '../ui/index.html'));
   return win;
 }
@@ -359,7 +360,7 @@ const handle = (name, fn) => ipcMain.handle(name, (e, ...a) => {
   if (!s || e.senderFrame !== e.sender.mainFrame) throw new Error('not allowed');
   return fn(s, ...a);
 });
-const guestOf = (s, id) => { const wc = Number.isInteger(id) && id === (id | 0) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; };
+const pageOf = (s, id) => { const wc = Number.isInteger(id) && id === (id | 0) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; }, guestOf = (s, id) => { const wc = pageOf(s, id); if (wc) smooth.wake(wc); return wc; }; // a page that was paused goes on as soon as Glide or the assistant needs it
 
 // Pictures and sounds that come with Glide. The window can't fetch files itself, so it asks for them by name.
 handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|wav|flac|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
@@ -446,10 +447,14 @@ handle('keep', async (s, data, save) => {
 });
 handle('notify', (s, title, body) => { if (!process.env.GLIDE_TEST && !s.win.isFocused() && Notification.isSupported()) new Notification({ title: String(title).slice(0, 120), body: String(body).slice(0, 200), silent: true }).show(); });
 handle('mem', (s, id) => {
-  const wc = guestOf(s, id); if (!wc) return 0;
+  const wc = pageOf(s, id); if (!wc) return 0;
   const m = app.getAppMetrics().find(x => x.pid === wc.getOSProcessId());
   return m ? Math.round(m.memory.workingSetSize / 1024) : 0;
 });
+// the auto optimizer, see smooth.js
+smooth.start({ tell: (id, m) => { const w = shells.get(id)?.win; if (w && !w.isDestroyed()) w.webContents.send('ev', m); }, shellOf: id => guests.get(id), pages: () => [...guests.keys()].map(id => webContents.fromId(id)).filter(wc => wc && !wc.isDestroyed()),
+  trusted: wc => { try { const o = new URL(wc.getURL()).origin; return Object.keys(perms).some(k => perms[k] && k.startsWith(o + '|') && /notifications|media/.test(k)); } catch { return true; } } });
+handle('smooth', (s, op, a) => { const wc = op === 'freeze' || op === 'wake' ? pageOf(s, a) : null; return op === 'watch' ? smooth.watch(s.win.webContents.id, +a || 0) : op === 'tight' ? smooth.tight() : op === 'freeze' ? wc && smooth.freeze(wc) : op === 'wake' ? smooth.wake(wc, true) : null; });
 handle('permission', (_s, id, allow, remember) => { const f = pendingPerms.get(id); pendingPerms.delete(id); f?.(!!allow, !!remember); });
 handle('sitePerms', (_s, origin) => Object.keys(perms).filter(k => k.startsWith(origin + '|')).map(k => ({ key: k, name: k.split('|')[1], allow: perms[k] })));
 handle('forgetPerm', (_s, key) => { delete perms[key]; writeJSON('permissions.json', perms); });
@@ -504,7 +509,7 @@ handle('clearData', async s => { const ses = session.fromPartition(s.partition);
 // every page first, for a second at most. A computer that is shutting down isn't kept waiting.
 let parted = false, parting = false;
 const pagesOf = wid => [...guests].filter(([, w]) => !wid || w === wid).map(([id]) => webContents.fromId(id)).filter(wc => wc && !wc.isDestroyed() && isWeb(wc.getURL()));
-const lastWords = l => Promise.race([Promise.all(l.map(wc => new Promise(done => { wc.once('destroyed', done); wc.once('render-process-gone', done); try { wc.close({ waitForBeforeUnload: true }); } catch { done(); } }))), new Promise(r => setTimeout(r, 1200))]);
+const lastWords = l => l.forEach(wc => smooth.wake(wc, true)) || Promise.race([Promise.all(l.map(wc => new Promise(done => { wc.once('destroyed', done); wc.once('render-process-gone', done); try { wc.close({ waitForBeforeUnload: true }); } catch { done(); } }))), new Promise(r => setTimeout(r, 1200))]);
 app.whenReady().then(() => powerMonitor.on('shutdown', () => { parted = true; }));
 app.on('before-quit', e => {
   if (parted) return; const l = pagesOf(); if (!l.length) return void (parted = true); e.preventDefault(); if (parting) return; parting = true;

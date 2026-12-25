@@ -315,3 +315,61 @@ window.addEventListener('wheel', e => {
     if (from !== location.origin || !seen(field)) return; const g = group(field), at = field; if (fresh) { for (const p of g.pass) if (p !== g.current) { mine.add(p); put(p, password); } } else { if (g.user && user && g.user.value !== user) put(g.user, user); else if (!g.pass.length && namer(at)) put(at, user); const p = g.current || g.pass[0]; if (p) { mine.add(p); put(p, password); } } shown = false;
   });
 })();
+
+/* ---------- a heavy page, made lighter (see ui/smooth.js) ----------
+   Everything far above or below what you can see rests: the browser skips laying it out, drawing it and playing its animations until you get near. Nothing may move or go missing because of
+   it, so each piece keeps its exact size, anything that could stick out or is in use is left alone, and whatever turns out to shift the page is put back at once. */
+if (process.isMainFrame && /^https?:$/.test(location.protocol)) (() => {
+  const say = (n, a) => ipcRenderer.sendToHost(n, a), wait = ms => new Promise(r => setTimeout(r, ms)), rest = new Map(), clips = new Set(), cant = new WeakSet(); let on = false, io = null, vio = null, later = 0, tick = 0, seenH = 0, seenN = 0, turn = 0;
+  // long pauses, counted only while somebody looks at the page
+  let lag = 0, from = 0; try { new PerformanceObserver(l => { if (document.visibilityState !== 'visible') return; const now = performance.now(); if (now - from > 6000) { lag = 0; from = now; } for (const e of l.getEntries()) lag += e.duration; if (lag > 1500) { say('light-lag', Math.round(lag)); lag = 0; from = now; } }).observe({ type: 'longtask' }); } catch { /* not here */ }
+
+  const px = v => parseFloat(v) || 0, back = e => { const o = rest.get(e); if (!o) return; rest.delete(e); io?.unobserve(e); for (const [k, v, p] of o) v ? e.style.setProperty(k, v, p) : e.style.removeProperty(k); if (o.bare && !e.getAttribute('style')) e.removeAttribute('style'); };
+  const far = r => r.bottom < -innerHeight * 1.3 || r.top > innerHeight * 2.3, SKIP = /^(SCRIPT|STYLE|LINK|META|TEMPLATE|NOSCRIPT|SVG|CANVAS|IFRAME|VIDEO|AUDIO|IMG|PICTURE|OBJECT|EMBED|INPUT|TEXTAREA|SELECT|TABLE|DIALOG|BR|HR)$/i, BOX = /^(block|flow-root|flex|grid|list-item)$/;
+  function inside(e, out = [], cap = 2500) { for (const d of e.querySelectorAll('*')) { if (out.length > cap) return out; out.push(d); if (d.shadowRoot) inside(d.shadowRoot, out, cap); } if (e.shadowRoot) inside(e.shadowRoot, out, cap); return out; }
+  function calm(e, sel) { // can this whole piece rest without anybody noticing?
+    if (e.isContentEditable || e.contains(document.activeElement) && document.activeElement !== document.body || sel?.containsNode(e, true)) return false; const l = inside(e); if (l.length < 4 || l.length > 2500) return false; const reset = new Set(), names = v => v === 'none' ? [] : v.split(/\s+/).filter(x => !/^-?\d+$/.test(x)); for (const n of names(getComputedStyle(e).counterReset)) reset.add(n); // numbers that are counted across pieces would start over
+    for (const d of l) { if (d.isContentEditable || (d.tagName === 'VIDEO' || d.tagName === 'AUDIO') && !d.paused && !d.muted) return false; const c = getComputedStyle(d); for (const n of names(c.counterReset)) reset.add(n); if (c.display !== 'list-item' && names(c.counterIncrement).some(n => !reset.has(n))) return false; if (/^(fixed|sticky|absolute)$/.test(c.position)) { const r = d.getBoundingClientRect(); if (c.position !== 'absolute' && (r.width || r.height)) return false; if (r.width && r.height && !far(r)) return false; } } return true;
+  }
+  async function scan(again = 0) {
+    const me = ++turn; for (const e of [...rest.keys()]) if (!e.isConnected) { rest.delete(e); io.unobserve(e); } if (!on || document.visibilityState !== 'visible' || !document.body) return; seenH = document.documentElement.scrollHeight; seenN = document.getElementsByTagName('*').length;
+    const found = new Map(), todo = [document.body], s = getSelection(), sel = s && !s.isCollapsed ? s : null; let t = performance.now(), n = 0;
+    while (todo.length && n < 6000 && rest.size + found.size < 4000) {
+      if (performance.now() - t > 7) { await wait(12); if (me !== turn || !on) return; t = performance.now(); }
+      const p = todo.pop(), pc = getComputedStyle(p); if (pc.columnCount !== 'auto' || pc.columnWidth !== 'auto' || p.isContentEditable) continue; const items = [];
+      for (const e of p.children) {
+        n++; if (rest.has(e) || SKIP.test(e.tagName) || !(e instanceof HTMLElement)) continue; const c = getComputedStyle(e); if (c.display === 'none') continue; if (c.display === 'contents') { todo.push(e); continue; } if (c.contentVisibility !== 'visible') continue; const r = e.getBoundingClientRect(); if (!r.height && !e.childElementCount) continue;
+        if (far(r) && r.height >= 60 && r.height < innerHeight * 1.6 && BOX.test(c.display) && c.position !== 'fixed' && c.position !== 'sticky' && c.float === 'none' && c.contain === 'none' && !cant.has(e) && calm(e, sel)) {
+          const bb = c.boxSizing === 'border-box', h = px(c.height) - (bb ? px(c.paddingTop) + px(c.paddingBottom) + px(c.borderTopWidth) + px(c.borderBottomWidth) : 0), w = px(c.width) - (bb ? px(c.paddingLeft) + px(c.paddingRight) + px(c.borderLeftWidth) + px(c.borderRightWidth) : 0); if (h > 0 && w > 0) items.push([e, w, h]);
+        } else if (e.childElementCount) todo.push(e);
+      }
+      if (items.length) found.set(p, items);
+    }
+    if (me !== turn || !on || !found.size) return;
+    // All at once: measure, rest, measure again. What changed its own size goes back first, then the groups that made the box around them change, and if anything still isn't where it was, everything.
+    // A piece that can't rest as a whole is looked into next time, because the pieces inside it often can.
+    const spot = e => { const r = e.getBoundingClientRect(); return [r.top, r.height, r.left, r.width]; }, off = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > .6), size = (a, b) => Math.abs(a[1] - b[1]) > .6 || Math.abs(a[3] - b[3]) > .6, L = [...found].map(([p, l]) => ({ p, l, at: spot(p), h: p.scrollHeight, items: l.map(([e]) => spot(e)) })); let failed = 0;
+    for (const { l } of L) for (const [e, w, h] of l) { const o = ['content-visibility', 'contain-intrinsic-size'].map(k => [k, e.style.getPropertyValue(k), e.style.getPropertyPriority(k)]); o.bare = !e.hasAttribute('style'); rest.set(e, o); e.style.setProperty('contain-intrinsic-size', `${w}px ${h}px`); e.style.setProperty('content-visibility', 'auto'); }
+    const no = e => { if (rest.has(e)) { back(e); cant.add(e); failed++; } }, wrong = () => L.some(g => off(g.at, spot(g.p)) || g.h !== g.p.scrollHeight || g.l.some(([e], k) => off(g.items[k], spot(e))));
+    for (const e of L.flatMap(g => g.l.filter(([e], k) => size(g.items[k], spot(e))).map(([e]) => e))) no(e);
+    if (wrong()) { // edges between neighbours that used to melt into each other: go through the groups one at a time, from the top
+      const gap = g => { const a = g.items, b = g.l.map(([e]) => spot(e)), y = b.map((v, k) => v[0] - a[k][0]), d = [Math.abs(y[0] - (spot(g.p)[0] - g.at[0])) > .6 ? 0 : -1, ...y.map((v, k) => k && Math.abs(v - y[k - 1]) > .6 ? k : -1)].filter(k => k >= 0); return { d, tall: Math.abs(spot(g.p)[1] - g.at[1]) > .6 }; };
+      const bad = L.map(g => [g, gap(g)]); for (const [g, { d }] of bad) for (const k of d) { no(g.l[k][0]); if (k) no(g.l[k - 1][0]); } if (wrong()) for (const g of [...L].reverse()) if (Math.abs(spot(g.p)[1] - g.at[1]) > .6 || g.h !== g.p.scrollHeight) for (const [e] of g.l) no(e); // the deepest ones come last in the list
+    }
+    if (wrong()) for (const { l } of L) for (const [e] of l) no(e);
+    for (const l of found.values()) for (const [e] of l) if (rest.has(e)) io.observe(e);
+    if (failed && again < 3) await scan(again + 1);
+  }
+  function films() { for (const v of document.querySelectorAll('video')) if (!clips.has(v) && !v.paused && (v.muted || !v.volume) && !v.srcObject && document.pictureInPictureElement !== v && far(v.getBoundingClientRect())) { clips.add(v); v.pause(); vio.observe(v); } }
+  const frames = ms => new Promise(r => { let n = 0; const t0 = performance.now(), stop = setTimeout(() => r(null), ms + 1500); requestAnimationFrame(function f(t) { n++; if (t - t0 < ms) requestAnimationFrame(f); else { clearTimeout(stop); r(Math.round(n / (t - t0) * 1000)); } }); });
+  const soon = (ms = 500) => { clearTimeout(later); later = setTimeout(() => { scan(); films(); }, ms); }, moved = () => soon(), sized = () => { for (const e of [...rest.keys()]) back(e); soon(900); }, shown = () => document.visibilityState === 'visible' && soon();
+  function stop() { on = false; turn++; clearTimeout(later); clearInterval(tick); removeEventListener('scroll', moved, true); removeEventListener('resize', sized); document.removeEventListener('visibilitychange', shown); for (const e of [...rest.keys()]) back(e); io?.disconnect(); vio?.disconnect(); for (const v of clips) if (v.isConnected && v.paused) v.play().catch(() => {}); clips.clear(); }
+  async function begin(deep) {
+    if (on) return; on = true; const before = await frames(900); if (!on) return; say('light-go');
+    io = new IntersectionObserver(l => { for (const x of l) if (x.isIntersecting) back(x.target); }, { rootMargin: '100% 100%', scrollMargin: '100% 100%' }); vio = new IntersectionObserver(l => { for (const x of l) if (x.isIntersecting && clips.delete(x.target)) { vio.unobserve(x.target); x.target.play().catch(() => {}); } }, { rootMargin: '60% 0px' });
+    if (deep) { await scan(); films(); addEventListener('scroll', moved, { passive: true, capture: true }); addEventListener('resize', sized); document.addEventListener('visibilitychange', shown); tick = setInterval(() => { if (document.visibilityState === 'visible' && (document.documentElement.scrollHeight !== seenH || Math.abs(document.getElementsByTagName('*').length - seenN) > 60)) soon(0); }, 4000); }
+    const did = rest.size, vids = clips.size; await wait(500); const after = await frames(900); if (!on) return; if (before && after && before < 50 && after < before * .75) { stop(); return say('light-did', { rested: 0, clips: 0, before, after: before }); } // it didn't help, so it goes
+    say('light-did', { rested: did, clips: vids, before, after });
+  }
+  ipcRenderer.on('light', (_e, go, deep) => { if (go) begin(!!deep); else stop(); });
+})();
