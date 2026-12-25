@@ -401,5 +401,5 @@ module.exports = {
   look(k) { dress(k); return this.info(); },
   loud(v) { set.loud = v; writeJSON('dot.json', set); quiet(); aloud('[normal] Is this loud enough?'); return this.info(); },
   home() { set.home = null; writeJSON('dot.json', set); back(); },
-  test: { overheard, set, lock: v => { locked = v; return ears(); }, raw, begin, hear, show, mood, near, back, tell, state: () => ({ paused: !!job?.paused, job: !!job, asking: asking?.id || 0, ear: !!ear, wide: !!wide, speaking, spoken: spoken.map(s => s.text), attend: Date.now() < attend, at, trusted: [...trusted] }), T, sight, change, openPanel, shut, get panel() { return panel; }, get win() { return ui; } },
+  test: { overheard, set, lock: v => { locked = v; return ears(); }, raw, begin, hear, show, mood, near, back, tell, state: () => ({ paused: !!job?.paused, job: !!job, steps: job?.steps || 0, asking: asking?.id || 0, ear: !!ear, wide: !!wide, speaking, spoken: spoken.map(s => s.text), attend: Date.now() < attend, at, trusted: [...trusted] }), T, sight, change, openPanel, shut, get panel() { return panel; }, get win() { return ui; } },
 };

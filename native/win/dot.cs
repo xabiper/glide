@@ -29,7 +29,8 @@ static class W {
   [StructLayout(LayoutKind.Sequential)] public struct LAST { public uint size, time; }
   public delegate bool Each(IntPtr h, IntPtr p);
   [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] i, int size);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")] static extern IntPtr RawForeground();
+  public static IntPtr GetForegroundWindow() { var h = RawForeground(); if (h == IntPtr.Zero) return h; var top = GetAncestor(h, 2); return top == IntPtr.Zero ? h : top; } // now and then Windows names a button or checkbox inside the window: the window is what counts
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool on);
