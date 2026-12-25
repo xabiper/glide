@@ -26,7 +26,7 @@ app.userAgentFallback = app.userAgentFallback.replace(/\s(glide|Electron)\/\S+/g
 
 const clip = require('./clip'), hands = require('./hands');
 const update = require('./update'), assistant = require('./assistant'), notes = require('./notes'), timers = require('./timers'), dot = require('./dot'), accounts = require('./accounts'), music = require('./music'), { Vault, generate, siteOf: placeOf } = require('./vault');
-const smooth = require('./smooth');
+const smooth = require('./smooth'), games = require('./games');
 const OFFICE = require('./office-look');
 const { dress, siteOf } = require('./skins');
 const MAIN_PARTITION = 'persist:glide';
@@ -210,7 +210,7 @@ function wirePage(wc, shellId) {
   wc.on('did-stop-loading', honest); wc.on('will-navigate', e => { if (!wc.isLoading() && signIn(e.url) && !wc.honestUA) { wc.honestUA = true; wc.setUserAgent(HONEST_UA); } });
   wheelKeys(wc, () => shells.get(shellId)); skipKey(wc);
   keySounds(wc, () => shells.get(shellId)); dressers.set(wc.id, dress(wc, () => ({ look: settings.look, dark: nativeTheme.shouldUseDarkColors || !!shells.get(shellId)?.isPrivate }))); if (shells.get(shellId)?.isPrivate) night(wc);
-  guests.set(wc.id, shellId);
+  guests.set(wc.id, shellId); games.meet(wc, shellId);
   lastInput.set(wc.id, 0);
   const id = wc.id;
   wc.on('input-event', (_e, input) => { if (/mouseDown|mouseUp|rawKeyDown|keyDown|gestureTap/i.test(input.type)) lastInput.set(id, Date.now()); });
@@ -342,7 +342,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
     if (win.parted || parted) return; const l = pagesOf(wid); if (!l.length) return; e.preventDefault(); if (win.parting) return; win.parting = true;
     lastWords(l).then(() => { win.parted = true; if (!win.isDestroyed()) win.close(); });
   });
-  win.on('closed', () => { shells.delete(wid); smooth.gone(wid); if (!shells.size) { music.shut(); if (dot.up) setImmediate(lastGone); /* Dot's own little window doesn't count */ } if (isPrivate) { for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); comeBack(); } });
+  win.on('closed', () => { shells.delete(wid); smooth.gone(wid); games.gone(wid); if (!shells.size) { music.shut(); if (dot.up) setImmediate(lastGone); /* Dot's own little window doesn't count */ } if (isPrivate) { for (const p of [partition, music.partition(true)]) session.fromPartition(p).clearStorageData().catch(() => {}); comeBack(); } });
   win.loadFile(path.join(__dirname, '../ui/index.html'));
   return win;
 }
@@ -454,7 +454,7 @@ handle('mem', (s, id) => {
 // the auto optimizer, see smooth.js
 smooth.start({ tell: (id, m) => { const w = shells.get(id)?.win; if (w && !w.isDestroyed()) w.webContents.send('ev', m); }, shellOf: id => guests.get(id), pages: () => [...guests.keys()].map(id => webContents.fromId(id)).filter(wc => wc && !wc.isDestroyed()),
   trusted: wc => { try { const o = new URL(wc.getURL()).origin; return Object.keys(perms).some(k => perms[k] && k.startsWith(o + '|') && /notifications|media/.test(k)); } catch { return true; } } });
-handle('smooth', (s, op, a) => { const wc = op === 'freeze' || op === 'wake' ? pageOf(s, a) : null; return op === 'watch' ? smooth.watch(s.win.webContents.id, +a || 0) : op === 'tight' ? smooth.tight() : op === 'freeze' ? wc && smooth.freeze(wc) : op === 'wake' ? smooth.wake(wc, true) : null; });
+handle('smooth', (s, op, a, b) => { const wc = ['freeze', 'wake', 'game', 'px'].includes(op) ? pageOf(s, a) : null; if (op === 'known') return games.learn(s.win.webContents.id, a); if (op === 'game' || op === 'px') return wc && !smooth.still.has(wc.id) ? op === 'game' ? games.look(wc) : games.px(wc, +b || 0) : null; return op === 'watch' ? smooth.watch(s.win.webContents.id, +a || 0) : op === 'tight' ? smooth.tight() : op === 'freeze' ? wc && smooth.freeze(wc) : op === 'wake' ? smooth.wake(wc, true) : null; });
 handle('permission', (_s, id, allow, remember) => { const f = pendingPerms.get(id); pendingPerms.delete(id); f?.(!!allow, !!remember); });
 handle('sitePerms', (_s, origin) => Object.keys(perms).filter(k => k.startsWith(origin + '|')).map(k => ({ key: k, name: k.split('|')[1], allow: perms[k] })));
 handle('forgetPerm', (_s, key) => { delete perms[key]; writeJSON('permissions.json', perms); });
