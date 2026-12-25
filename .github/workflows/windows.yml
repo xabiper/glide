@@ -58,7 +58,7 @@ jobs:
             node test/all.mjs drag drag2 scroll nap accounts choose || ok=1
             LIMIT=200 node test/all.mjs smooth smooth2 || ok=1
             LIMIT=200 node test/all.mjs games games2 || ok=1
-            LIMIT=200 node test/all.mjs cheats cheats2 cheats3 || ok=1
+            LIMIT=200 node test/all.mjs cheats cheats2 cheats3 cheats4 cheats5 || ok=1
             node test/all.mjs docs docs2 office || ok=1 ;;
           media)
             node test/all.mjs vault || ok=1

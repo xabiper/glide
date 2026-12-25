@@ -150,7 +150,7 @@ function ensureView(t, cls = '') {
   on('media-paused', mine(() => { setTimeout(() => { if (t.wv !== wv) return; let a = false; try { a = wv.isCurrentlyAudible(); } catch {} t.playing = a; paintTab(t); paintPlaying(); }, 350); }));
   on('update-target-url', mine(e => { const l = $('#linkhint'); if (e.url) l.textContent = pretty(e.url); l.classList.toggle('on', !!e.url); }));
   on('found-in-page', mine(e => { const r = e.result; $('#find span').textContent = r.matches ? `${r.activeMatchOrdinal} of ${r.matches}` : 'None'; }));
-  on('enter-html-full-screen', mine(() => { document.body.classList.add('pagefs'); layout(); })); on('leave-html-full-screen', mine(() => { document.body.classList.remove('pagefs'); layout(); }));
+  on('enter-html-full-screen', mine(() => { document.body.classList.add('pagefs'); layout(); Cheats.lift(t); })); on('leave-html-full-screen', mine(() => { document.body.classList.remove('pagefs'); layout(); Cheats.lift(t); }));
   on('focus', mine(() => { const s = space(); if (s.split && t.id !== s.active && (t.id === s.split.a || t.id === s.split.b)) { s.active = t.id; paintAll(); } hidePop(); }));
   on('ipc-message', mine(e => { if (e.channel.startsWith('glass')) return Glass.message(t, e); if (e.channel.startsWith('light')) return Smooth.heard(t, e.channel, e.args[0]); if (e.channel === 'swipe') swiping(t, e.args[0]); if (e.channel === 'swipe-end') swipeEnd(t, e.args[0]); }));
   stage.insertBefore(t.view, $('#divider')); paintTab(t); return t;

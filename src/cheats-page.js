@@ -4,7 +4,7 @@
 function page() {
   const ID = Symbol.for('glide.cheats'); if (window[ID]) return;
   const own = { raf: window.requestAnimationFrame, caf: window.cancelAnimationFrame, st: window.setTimeout, ct: window.clearTimeout, si: window.setInterval, ci: window.clearInterval, now: Performance.prototype.now, Date: window.Date };
-  const real = () => own.now.call(performance), mine = new WeakSet(), K = {}; mine.add(K); mine.add(own); Object.defineProperty(window, ID, { value: K });
+  const real = () => own.now.call(performance), mine = new WeakSet(), K = {}; mine.add(K); mine.add(own); K.inner = { own, mine }; mine.add(K.inner); Object.defineProperty(window, ID, { value: K });
 
   /* ---- the clock: the game's own time, which can run faster, slower or stand still. It never goes back ---- */
   let speed = 1, vb = real(), rb = vb, top = vb, pin = null; // pin: which moment one step of the game thinks it is. It still moves on a little, or a game that waits for the clock would hang
@@ -40,10 +40,10 @@ function page() {
   }
 
   /* ---- 3D games: look through walls, or see only the lines. Only solid things that the game sorts by distance; the finished picture and the buttons on it stay whole ---- */
-  let xray = false, wire = false, solid = 0; const GL = [], KINDS = [['drawElements', 1], ['drawArrays', 2], ['drawElementsInstanced', 1], ['drawArraysInstanced', 2], ['drawRangeElements', 3]];
+  let xray = false, wire = false, shine = false, solid = 0; const GL = [], KINDS = [['drawElements', 1], ['drawArrays', 2], ['drawElementsInstanced', 1], ['drawArraysInstanced', 2], ['drawRangeElements', 3]];
   function hook(on) {
     if (on === !!GL.length) return; if (!on) { for (const [P, n, o, w] of GL.splice(0)) if (P[n] === w) P[n] = o; return; }
-    for (const T of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (T) for (const [n, c] of KINDS) { const P = T.prototype, o = P[n]; if (!o) continue; const w = function () { const m = arguments[0]; if (m < 4 || m > 6 || arguments[c] <= 6 || !this.isEnabled(2929)) return o.apply(this, arguments); solid++; return xray || wire ? thin(this, o, arguments) : o.apply(this, arguments); }; P[n] = w; GL.push([P, n, o, w]); }
+    for (const T of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (T) for (const [n, c] of KINDS) { const P = T.prototype, o = P[n]; if (!o) continue; const w = function () { if (shine) K.tune?.(this); const m = arguments[0]; if (m < 4 || m > 6 || arguments[c] <= 6 || !this.isEnabled(2929)) return o.apply(this, arguments); solid++; return xray || wire ? thin(this, o, arguments) : o.apply(this, arguments); }; P[n] = w; GL.push([P, n, o, w]); }
   }
   function thin(g, o, a) {
     if (wire) a = [3, ...Array.prototype.slice.call(a, 1)]; if (!xray || g.isEnabled(3042)) return o.apply(g, a); // already see-through: glass, smoke
@@ -102,8 +102,9 @@ function page() {
   /* ---- playing with others, seen from inside ---- */
   let peer = false; for (const n of ['RTCPeerConnection', 'WebTransport']) if (window[n]) window[n] = new Proxy(window[n], { construct(T, a, N) { peer = true; return Reflect.construct(T, a, N); } });
 
-  K.set = s => { pace(s.speed); bright(s.bright); xray = !!s.xray; wire = !!s.wire; if (xray || wire) hook(true); else hook(false); clicker(s.click); };
-  K.look = () => { const pic = [...document.querySelectorAll('canvas')].some(c => { const r = c.getBoundingClientRect(); return r.width * r.height > innerWidth * innerHeight * .1; }); return { pic, peer, held: !!held, clicks, locks: locks.length }; };
-  K.deep = () => new Promise(done => { const had = GL.length, n = solid; hook(true); own.st.call(window, () => { const r = solid > n; if (!had && !xray && !wire) hook(false); done(r); }, 420); });
+  let lift = 0, liftT = 0; const lighten = () => bright(shine && !K.real?.() ? Math.min(lift, 2.2 + (lift - 2.2) * .5) : 0); // real light in the game when there is a way, and otherwise a brighter picture
+  K.set = s => { pace(s.speed); lift = s.bright; shine = !!s.bright; xray = !!s.xray; wire = !!s.wire; hook(xray || wire || shine); K.deepset?.(s); own.ci.call(window, liftT); if (shine) { own.st.call(window, lighten, K.seen?.().engine ? 160 : 0); liftT = own.si.call(window, lighten, 500); } else bright(0); clicker(s.click); };
+  K.look = () => { const pic = [...document.querySelectorAll('canvas')].some(c => { const r = c.getBoundingClientRect(); return r.width * r.height > innerWidth * innerHeight * .1; }); return { pic, peer, held: !!held, clicks, locks: locks.length, seen: K.seen?.() || null }; };
+  K.deep = () => new Promise(done => { const had = GL.length, n = solid; hook(true); own.st.call(window, () => { const r = solid > n; if (!had && !xray && !wire && !shine) hook(false); done(r); }, 420); });
 }
 module.exports = `(${page})();`;

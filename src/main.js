@@ -305,7 +305,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
     title: isPrivate ? 'Incognito' : 'Glide', show: false,
     ...(MAC && isPrivate ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, backgroundColor: '#17151c' } : MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, vibrancy: 'under-window', visualEffectState: 'followWindow', backgroundColor: '#00000000' }
       : { titleBarStyle: 'hidden', backgroundColor: isPrivate ? '#17151c' : nativeTheme.shouldUseDarkColors ? '#1b2a36' : '#e4edf5' }), // Windows: our own buttons in the sidebar
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true, spellcheck: false, additionalArguments: [`--glide-partition=${partition}`, `--glide-private=${isPrivate ? 1 : 0}`, `--glide-test=${process.env.GLIDE_TEST ? 1 : 0}`] },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, disableHtmlFullscreenWindowResize: true, webviewTag: true, spellcheck: false, additionalArguments: [`--glide-partition=${partition}`, `--glide-private=${isPrivate ? 1 : 0}`, `--glide-test=${process.env.GLIDE_TEST ? 1 : 0}`] },
   });
   const wc = win.webContents, wid = wc.id; if (!isPrivate) wc.on('before-input-event', (e, i) => { hands.key(wc, e, i); });
   shells.set(wid, { win, partition, isPrivate, urls: isWeb(url) ? [url] : [] }); if (isPrivate) night(wc);
@@ -320,7 +320,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
     if (params.partition === music.partition(isPrivate) && !song) { if (!music.attach(prefs, params, isPrivate)) e.preventDefault(); else kinds.push(false); return; } // the music player, see music.js
     // Pages never get Node, our preload bridge, or a session we did not choose.
     for (const k of Object.keys(prefs)) if (/^node/i.test(k)) delete prefs[k];
-    Object.assign(prefs, { preload: path.join(__dirname, 'guest.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, plugins: true });
+    Object.assign(prefs, { preload: path.join(__dirname, 'guest.js'), nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, plugins: true, ...(test ? { disableHtmlFullscreenWindowResize: true } : {}) }); // a test never fills the real screen
     if (song) kinds.push(true), Object.assign(prefs, { autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false });
     else if (params.partition !== partition || !(isWeb(params.src) || params.src === 'about:blank')) e.preventDefault();
   });
@@ -457,7 +457,7 @@ smooth.start({ tell: (id, m) => { const w = shells.get(id)?.win; if (w && !w.isD
   trusted: wc => { try { const o = new URL(wc.getURL()).origin; return Object.keys(perms).some(k => perms[k] && k.startsWith(o + '|') && /notifications|media/.test(k)); } catch { return true; } } });
 handle('smooth', (s, op, a, b) => { const wc = ['freeze', 'wake', 'game', 'px'].includes(op) ? pageOf(s, a) : null; if (op === 'known') return games.learn(s.win.webContents.id, a); if (op === 'game' || op === 'px') return wc && !smooth.still.has(wc.id) ? op === 'game' ? games.look(wc) : games.px(wc, +b || 0) : null; return op === 'watch' ? smooth.watch(s.win.webContents.id, +a || 0) : op === 'tight' ? smooth.tight() : op === 'freeze' ? wc && smooth.freeze(wc) : op === 'wake' ? smooth.wake(wc, true) : null; });
 cheats.start((id, m) => { const w = shells.get(guests.get(id))?.win; if (w && !w.isDestroyed()) w.webContents.send('ev', m); });
-handle('cheats', (s, op, id, a, b, c) => { const wc = pageOf(s, id), f = Object.hasOwn(cheats.ops, op) && cheats.ops[op]; return wc && f && !music.isPlayer(wc) && /^https?:/.test(wc.getURL()) ? f(wc, a, b, c) : null; });
+handle('cheats', (s, op, id, a, b, c) => { if (op === 'front') return s.win.webContents.executeJavaScript(`document.documentElement.requestFullscreen().then(()=>true,()=>false)`, true); /* only right after a page filled the screen itself */ const wc = pageOf(s, id), f = Object.hasOwn(cheats.ops, op) && cheats.ops[op]; return wc && f && !music.isPlayer(wc) && /^https?:/.test(wc.getURL()) ? f(wc, a, b, c) : null; });
 handle('permission', (_s, id, allow, remember) => { const f = pendingPerms.get(id); pendingPerms.delete(id); f?.(!!allow, !!remember); });
 handle('sitePerms', (_s, origin) => Object.keys(perms).filter(k => k.startsWith(origin + '|')).map(k => ({ key: k, name: k.split('|')[1], allow: perms[k] })));
 handle('forgetPerm', (_s, key) => { delete perms[key]; writeJSON('permissions.json', perms); });
