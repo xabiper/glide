@@ -2,13 +2,13 @@
 /* What could help you in a game: its keys and the doors they open, its monsters, its hiding spots and what there is to pick up. They are found by what the game itself calls them, never guessed from a picture,
    so a game that hides its names has nothing to show. Points them out through walls, brings you there, hides you and collects. */
 function things() {
-  const K = window[Symbol.for('glide.cheats')], B = K?.body; if (!B || K.clue) return; const { own, mine } = K.inner, { now, num, safe, own1, vec, z } = B;
+  const K = window[Symbol.for('glide.cheats')], B = K?.body; if (!B || K.clue) return; K.texts?.push(Function.prototype.toString.call(things)); const { own, mine } = K.inner, { now, num, safe, own1, vec, z } = B;
   const ORDER = ['key', 'door', 'foe', 'hide', 'item'], ONE = { key: 'Key', door: 'Door', foe: 'Monster', hide: 'Hiding spot', item: 'Item' }, COLOR = { key: '#ffd54a', door: '#7cc4ff', foe: '#ff6161', hide: '#7ee787', item: '#ff9df5' };
 
   /* ---- names ---- */
   const WORDS = {
     key: /^(keys?|keycards?|llaves?|schluessel)$/, door: /^(doors?|gates?|puertas?|port[oó]n|hatch|exits?|salidas?)$/,
-    foe: /^(monsters?|enem(y|ies)|enemigos?|monstruos?|zombies?|ghosts?|fantasmas?|stalkers?|creatures?|criaturas?|killers?|asesino|boss(es)?|demons?|demonios?|hunters?|chasers?|slender|granny|mobs?|skeletons?|beasts?|ghouls?|mutants?)$/,
+    foe: /^(bots|soldiers?|guards?|aliens?|invaders?|robots?|drones?|turrets?|targets|opponents?|rivals?|npcs?|villains?|goons?|bandits?|monsters?|enem(y|ies)|enemigos?|monstruos?|zombies?|ghosts?|fantasmas?|stalkers?|creatures?|criaturas?|killers?|asesino|boss(es)?|demons?|demonios?|hunters?|chasers?|slender|granny|mobs?|skeletons?|beasts?|ghouls?|mutants?)$/,
     hide: /^(hid(e|es|ing)|hide(out|spot|away|place)s?|lockers?|closets?|wardrobes?|armarios?|taquillas?|escond(er|erse|erte|ete|ite|ites))$/,
     item: /^(batter(y|ies)|bater[ií]as?|pilas?|coins?|monedas?|gems?|gemas?|diamonds?|medkits?|pickups?|power_?ups?|collect(i|a)bles?|items?|loot|crystals?|cristales|orbs?|pages?|p[aá]ginas?|tapes?|cintas?|fuses?|fusibles?|tokens?|cofres?|potions?|relics?|artifacts?|treasures?|star)$/
   };
@@ -40,6 +40,12 @@ function things() {
   K.tale = f => { const n = fresh(); if (n.F.length < 8000) n.F.push(f); };
   K.clue = (o, ks) => { const n = fresh(); if (o.isMaterial || o.isTexture || o.isBufferGeometry || o.isBone) return; for (const k of ks) { if (SKIP.has(k) || k.length > 32) continue; const kind = kindOf(k); if (kind && n.from.length < 1500) { const v = own1(o, k); if (v && typeof v === 'object') n.from.push({ kind, o, k }); } } if (n.alone.length < 4000) { const kind = called(o); if (kind) n.alone.push({ kind, o }); } };
   K.clues = () => { const n = fresh(); from = n.from; alone = n.alone; F = n.F; for (const l of [n, from, alone, F]) mine.add(l); next = null; dug = true; listT = -1e9; safe(refresh); safe(link); };
+  /* Most games keep their enemies in a variable of their own code, where nothing outside can see it. The browser's tools can: cheats.js asks for the functions that use such a name, and gives back what the name stands for */
+  let asked = null, told = 0; const NAMED = /[A-Za-z_$][\w$]*/g; K.lexed = lex => { const n = fresh(), one = (k, get) => { const kind = k.length < 33 && !SKIP.has(k) && kindOf(k); if (kind) n.from.push({ kind, k, get }); }; for (const [k, [g]] of Object.entries(lex || {})) one(k, g); for (const k of Object.keys(window)) one(k, () => own1(window, k)); };
+  let texts = null; const ours = s => { texts ||= (K.texts || []).join('\n'); return texts.includes(s); }; // the cheats' own code is full of these names too
+  K.askers = again => { if (again && asked) return asked; const l = [], end = now() + 900, had = new Set(from.map(f => f.k)); for (const f of F) { if (l.length >= 40 || now() > end) break; const s = safe(() => Function.prototype.toString.call(f)); if (!s || s.length > 3e5 || /\[native code\]/.test(s.slice(-40))) continue; let fits = false; const w1 = []; for (const m of s.slice(0, 60000).matchAll(NAMED)) { const w = m[0], c = s[m.index - 1]; if (w.length < 3 || c === "'" || c === '"') continue; if (K.tells?.(w)) w1.push(w); if (c !== '.' && !had.has(w) && kindOf(w)) fits = w; } if ((fits || w1.length) && ours(s)) continue; if (w1.length) { K.hear(w1); if (l.length < 30) fits ||= w1[0]; } if (fits) { for (const m of s.slice(0, 60000).matchAll(NAMED)) if (s[m.index - 1] !== '.' && m[0].length > 2 && kindOf(m[0])) had.add(m[0]); l.push(f); } } mine.add(l); return asked = l; };
+  K.tell = (names, ...v) => { from = from.filter(f => !f.told); names.forEach((k, i) => { const kind = kindOf(k), o = v[i]; if (kind && o && typeof o === 'object' && !(o instanceof Node) && !mine.has(o)) from.push({ kind, k, get: () => o, told: true }); }); mine.add(v); mine.add(from); told = names.length; listT = -1e9; K.hear?.(names); safe(refresh); safe(link); safe(K.kind); };
+  let askT = 0; K.stale = () => { if (!told || !from.some(f => f.told)) return false; const t = now(), none = !live('foe').length; if (t - askT < (none ? 1800 : 3500)) return false; askT = t; return true; }; // a list that was made anew: "enemies = enemies.filter(…)"
   const many = k => /s$/i.test(k) && !/ss$/i.test(k);
   function* inside(v, k) { // the things in a list, a dictionary, a group, or the thing itself
     if (Array.isArray(v) || v instanceof Set) { if (Array.isArray(v) && num(v[0])) return void (yield [v, k]); let i = 0; for (const x of v) { if (++i > 300) return; if (x && typeof x === 'object') yield [x, '']; } return; } if (v instanceof Map) { let i = 0; for (const [n, x] of v) { if (++i > 300) return; if (x && typeof x === 'object') yield [x, typeof n === 'string' ? n : '']; } return; }
@@ -55,7 +61,7 @@ function things() {
       if (!o || had.has(o) || self.has(o) || out.length > 900) return; const s = safe(() => spot(o)); if (!s || !s.on || fake.has(o) || !num(s.p[0]) || !num(s.p[2])) return; if (Math.hypot(s.p[0], s.p[1] || 0, s.p[2]) < .15 || o.isBone) return; for (const k of ['position', 'pos']) if (self.has(own1(o, k))) return; had.add(o);
       const rank = s.m ? plain(o) || o === s.m ? 0 : 0 : s.data ? 2 : 1; out.push({ kind, o, n: nameOf(kind, o, hint), i: idOf(o), rank, s, ref: !!ref });
     };
-    for (const { kind, o, k } of from) { const v = own1(o, k); if (v && typeof v === 'object') for (const [x, n] of inside(v, k)) add(kind, x, n || (many(k) ? kind === 'item' || kind === 'hide' ? k.replace(/ies$/, 'y').replace(/s$/, '') : '' : k), true); } for (const { kind, o } of alone) add(kind, o, '');
+    for (const { kind, o, k, get } of from) { const v = get ? safe(get) : own1(o, k); if (v && typeof v === 'object') for (const [x, n] of inside(v, k)) add(kind, x, n || (many(k) ? kind === 'item' || kind === 'hide' ? k.replace(/ies$/, 'y').replace(/s$/, '') : '' : k), true); } for (const { kind, o } of alone) add(kind, o, '');
     const sc = B.scene(); if (sc && now() - sceneT > 2500) { sceneT = now(); let i = 0; const l = []; safe(() => sc.traverse(o => { if (++i < 6000 && o.name && o !== sc) { const k = kindOf(o.name); if (k) l.push({ kind: k, o }); } })); for (const x of l) if (!alone.some(a => a.o === x.o)) alone.push(x); if (alone.length > 5000) alone.length = 5000; }
     for (const { kind, o } of alone.slice(-400)) add(kind, o, '');
     out.sort((a, b) => a.rank - b.rank); const keep = []; // the same thing can be kept in more than one place: as a model, as an entry in a list, as a line in a level
@@ -167,6 +173,8 @@ function things() {
         put(p, .55, null, [0, Math.PI, 1.57, -1.57][n]); await frames(4); await face(p); await frames(3); await use(); for (let i = 0; i < 16 && !gone(); i++) await frames(1); if (gone()) hands++; if (gone()) got++; else tried.set(it.i, (tried.get(it.i) || 0) + 1); listT = -1e9; });
     }
   };
+
+  K.near = { kindOf, live, read, unit, here, HOLD, named: k => list.some(t => t.kind === k) || from.some(f => f.kind === k) }; mine.add(K.near);
 
   /* ---- for the panel ---- */
   let was = ''; const set0 = K.deepset; K.deepset = s => { set0(s); const st = B.st(); if (st.marks.length && !loop) loop = own.raf.call(window, spin); if (!st.marks.length) pane?.remove(); if (!st.hide) hid = null; if (!st.loot) { tried.clear(); if (home) { const h = home; home = null; Promise.resolve(busy).then(() => back(h)); } } if (was !== '1' && st.loot) got = 0; was = st.loot ? '1' : ''; };

@@ -59,10 +59,9 @@ const Glass = (() => {
     b.dock = h('div.finders', { role: 'group', 'aria-label': 'Search with' }, Object.entries(FIND).map(([k, [n, f]]) => h('button.' + k + (k === b.info.site ? '.on' : ''), { 'data-tip': k === b.info.site ? n : 'Same search on ' + n, 'aria-label': n, onclick: () => { if (k !== b.info.site && q()) navigate(b.t, f(encodeURIComponent(q()))); } }, n.slice(0, 2))), h('hr'), h('button', { 'data-tip': 'Change the background', 'aria-label': 'Background', onclick: e => pop(e.currentTarget, controls(b.t)) }, icon('palette').firstChild)); b.t.view.append(b.dock);
   }
 
-  // Glide's mark, for the tab of a search page. The same field of strokes as in src/results.js and the app icon.
+  // Glide's rose, for the tab of a search page. The same one as in src/results.js and the app icon.
   function mark() {
-    const N = 'http://www.w3.org/2000/svg', el = (n, a) => { const e = document.createElementNS(N, n); for (const k in a) e.setAttribute(k, a[k]); return e; }, s = el('svg', { viewBox: '0 0 100 100', class: 'gmark', 'aria-hidden': 'true' }); s.append(el('rect', { width: 100, height: 100, rx: 27 }));
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const x = 25 + c * 25, y = 25 + r * 25, a = Math.atan2(y - 47, x - 53) + 1.25, w = 8.5; s.append(el('line', { x1: x - Math.cos(a) * w, x2: x + Math.cos(a) * w, y1: y - Math.sin(a) * w, y2: y + Math.sin(a) * w })); } return s;
+    const N = 'http://www.w3.org/2000/svg', el = (n, a) => { const e = document.createElementNS(N, n); for (const k in a) e.setAttribute(k, a[k]); return e; }, s = el('svg', { viewBox: '0 0 100 100', class: 'gmark', 'aria-hidden': 'true' }); s.append(el('rect', { width: 100, height: 100, rx: 27 }), el('image', { href: 'media/rose/mark.webp', width: 100, height: 100 })); return s;
   }
 
   function message(t, e) {

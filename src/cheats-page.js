@@ -4,7 +4,7 @@
 function page() {
   const ID = Symbol.for('glide.cheats'); if (window[ID]) return;
   const own = { raf: window.requestAnimationFrame, caf: window.cancelAnimationFrame, st: window.setTimeout, ct: window.clearTimeout, si: window.setInterval, ci: window.clearInterval, now: Performance.prototype.now, Date: window.Date };
-  const real = () => own.now.call(performance), mine = new WeakSet(), K = {}; mine.add(K); mine.add(own); K.inner = { own, mine }; mine.add(K.inner); Object.defineProperty(window, ID, { value: K });
+  const real = () => own.now.call(performance), mine = new WeakSet(), K = {}; mine.add(K); mine.add(own); K.texts = [Function.prototype.toString.call(page)]; mine.add(K.texts); K.inner = { own, mine }; mine.add(K.inner); Object.defineProperty(window, ID, { value: K });
 
   /* ---- the clock: the game's own time, which can run faster, slower or stand still. It never goes back ---- */
   let speed = 1, vb = real(), rb = vb, top = vb, pin = null; // pin: which moment one step of the game thinks it is. It still moves on a little, or a game that waits for the clock would hang
@@ -69,8 +69,9 @@ function page() {
   function press() {
     const lk = nowLocked(); if (held || !lk && !at || document.hidden) return; let el = lk; if (!el) { el = document.elementFromPoint(at.x, at.y); while (el?.shadowRoot) { const i = el.shadowRoot.elementFromPoint(at.x, at.y); if (!i || i === el) break; el = i; } } if (!el || el.closest('a[href],iframe,input,select,textarea,form')) return;
     const o = b => ({ bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX: at?.x || 0, clientY: at?.y || 0, screenX: screenX + (at?.x || 0), screenY: screenY + (at?.y || 0), button: 0, buttons: b }), P = b => ({ ...o(b), pointerId: 1, pointerType: 'mouse', isPrimary: true, pressure: b ? .5 : 0 });
-    up?.(); el.dispatchEvent(new PointerEvent('pointerdown', P(1))); el.dispatchEvent(new MouseEvent('mousedown', o(1))); up = () => { up = null; el.dispatchEvent(new PointerEvent('pointerup', P(0))); el.dispatchEvent(new MouseEvent('mouseup', o(0))); el.dispatchEvent(new PointerEvent('click', P(0))); clicks++; }; own.st.call(window, () => up?.(), 18); // held for a moment, for games that only look once per picture
+    up?.(); el.dispatchEvent(new PointerEvent('pointerdown', P(1))); el.dispatchEvent(new MouseEvent('mousedown', o(1))); up = () => { up = null; el.dispatchEvent(new PointerEvent('pointerup', P(0))); el.dispatchEvent(new MouseEvent('mouseup', o(0))); el.dispatchEvent(new PointerEvent('click', P(0))); clicks++; }; own.st.call(window, () => up?.(), 18); return true; // held for a moment, for games that only look once per picture
   }
+  K.tap = press; K.freed = () => !!held;
   const clicker = r => { own.ci.call(window, ch); ch = 0; up?.(); if (r) ch = own.si.call(window, press, 1000 / Math.min(30, Math.max(1, r))); };
 
   /* ---- numbers: find where the game keeps one, then change it or hold it ---- */

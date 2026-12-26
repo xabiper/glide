@@ -2,8 +2,8 @@
 /* The cheats that reach into the game itself, inside the page. cheats.js hands over what is in the game's memory; from that this finds the game's own scene, lights, picture effects, player and supplies.
    Everything is put back when it is switched off. What isn't found is simply not offered. */
 function deep() {
-  const K = window[Symbol.for('glide.cheats')]; if (!K || K.dig) return; const { own, mine } = K.inner, now = () => own.now.call(performance), num = v => typeof v === 'number' && Number.isFinite(v), safe = f => { try { return f(); } catch { return undefined; } };
-  let st = { bright: 0, fx: false, walk: 1, jump: 1, fly: false, clip: false, inf: false, rate: 2, marks: [], hide: false, loot: false };
+  const K = window[Symbol.for('glide.cheats')]; if (!K || K.dig) return; K.texts?.push(Function.prototype.toString.call(deep)); const { own, mine } = K.inner, now = () => own.now.call(performance), num = v => typeof v === 'number' && Number.isFinite(v), safe = f => { try { return f(); } catch { return undefined; } };
+  let st = { bright: 0, fx: false, walk: 1, jump: 1, fly: false, clip: false, inf: false, rate: 2, marks: [], hide: false, loot: false, aim: false, silent: false, trig: false, god: false, still: false }; const draws = () => !!(st.fx || st.bright) || wants() || st.marks.length > 0 || st.aim || st.silent || st.trig;
   const R = new Map(), comps = new Set(), bab = new Set(), pcs = new Set(), waves = new WeakMap(); let vecs = [], vys = [], goods = [], lit = false, dug = 0, eye = null, scene3 = null; // R: three.js renderers -> their own render
 
   /* ---- looking through what the game keeps ---- */
@@ -17,18 +17,18 @@ function deep() {
       if (Array.isArray(o.passes) && typeof o.addPass === 'function') { comps.add(o); return; } if (Array.isArray(o.meshes) && Array.isArray(o.lights) && typeof o.registerBeforeRender === 'function') { bab.add(o); return; } if (o.graphicsDevice && o.root && o.scene && typeof o.tick !== 'undefined' && o.systems) pcs.add(o);
     };
     for (const [k, [g, s]] of Object.entries(lex || {})) { const v = safe(g); if (num(v) && HAVE.test(k)) G.push({ n: k, get: g, set: s, me: true, h: null }); else if (v && typeof v === 'object' && ME.test(k)) person(v, 2); }
-    const L = list || []; for (const o of L) {
+    K.lexed?.(lex); const L = list || []; for (const o of L) {
       if (!(++n & 1023) && now() > end) break; if (!o || mine.has(o) || o === L || o === lex) continue;
       try {
-        if (typeof o === 'function') K.tale?.(o); if (Array.isArray(o) || ArrayBuffer.isView(o) || o instanceof Node || o instanceof Event || o === window) continue; const ks = Object.keys(o); if (ks.length < 2 && !ks.length) continue; if (ks.length > 400 || 'aliceblue' in o) continue;
-        if (ks.length < 60 && vec(o)) V.push(o); thing(o); K.clue?.(o, ks); if (o.start && o.end && vec(o.start) && vec(o.end)) P2.push([o.start, o.end]);
+        if (typeof o === 'function') K.tale?.(o); if (Array.isArray(o) || ArrayBuffer.isView(o) || o instanceof Node || o instanceof Event || o === window) continue; const ks = Object.keys(o); if (ks.length < 2 && !ks.length) continue; if ('aliceblue' in o) continue; if (ks.length > 400) { K.part?.(o, ks); continue; }
+        K.hear?.(ks); K.part?.(o, ks); if (ks.length < 60 && vec(o)) V.push(o); thing(o); K.clue?.(o, ks); if (o.start && o.end && vec(o.start) && vec(o.end)) P2.push([o.start, o.end]);
         for (const k of ks) { if (k.length > 24 || /^[kK]ey_?[A-Z]$/.test(k)) continue; if (HAVE.test(k)) { const v = own1(o, k), d = Object.getOwnPropertyDescriptor(o, k); if (num(v) && d.writable && !(o instanceof Function)) { G.push({ n: k, o, get: () => o[k], set: x => { o[k] = x; }, h: null }); const c = k + '|' + (o.constructor?.name === 'Object' ? kin(o) : o.constructor?.name || ''); chart.set(c, (chart.get(c) || 0) + 1); G[G.length - 1].c = c; } } else if (ME.test(k)) { const v = own1(o, k); if (v && typeof v === 'object') person(v, 2); } else if (/^_?(v|vel|velocity|speed|d)_?y$/i.test(k) && num(o[k])) Y.push([o, k]); else if (LOOK.test(k) && num(own1(o, k)) && A.length < 400) A.push([o, k]); }
         if (/^(Player|Hero|LocalPlayer|MainPlayer)$/.test(o.constructor?.name || '')) person(o, 2);
       } catch { /* something that doesn't want to be looked at */ }
     }
     for (const k of ['player', 'hero', 'me', 'character']) person(safe(() => window[k]), 2); const held = new Map(goods.filter(g => g.h !== null).map(g => [g.o || g.n, g]));
     goods = G.filter(g => { const many = chart.get(g.c) || 1; g.me ||= people.has(g.o); return g.me || many === 1 || many <= 3 && !VITAL.test(g.n); }).slice(0, 60); { const mineOnly = new Set(goods.filter(g => g.me).map(g => g.n.toLowerCase())); goods = goods.filter(g => g.me || !mineOnly.has(g.n.toLowerCase())).slice(0, 24); } // more than one of these, and one is the player's: the others belong to somebody else
-    for (const g of goods) { mine.add(g); const was = held.get(g.o || g.n); if (was && was.n === g.n) g.h = was.h; } mine.add(goods); vecs = V.slice(0, 2.5e5); vys = Y.slice(0, 5000); mine.add(vecs); mine.add(vys); looks = A; pairs = P2; mine.add(looks); mine.add(pairs); probing = null; probeT = 0; round = 0; dug++; me = null; free = false; tries = 0; learn = null; K.clues?.(L); apply(); return K.seen();
+    for (const g of goods) { mine.add(g); const was = held.get(g.o || g.n); if (was && was.n === g.n) { g.h = was.h; g.god = was.god; } } mine.add(goods); vecs = V.slice(0, 2.5e5); vys = Y.slice(0, 5000); mine.add(vecs); mine.add(vys); looks = A; pairs = P2; mine.add(looks); mine.add(pairs); probing = null; probeT = 0; round = 0; dug++; me = null; free = false; tries = 0; learn = null; K.clues?.(L); apply(); return K.seen();
   };
 
   /* ---- three.js: its picture goes through here, so there can be a lamp in the scene while it is drawn, and only then ---- */
@@ -73,12 +73,13 @@ function deep() {
   };
   function through(r, o) {
     return function render(s, c) {
+      const mainly = c === eye && s?.isScene; if (mainly) K.before?.();
       const flat = pane(s, c), to = clean(st) ? safe(() => r.getRenderTarget()) : undefined; if (to) for (const t of [].concat(to.textures || to.texture || [])) shot.add(t);
       const plain = to === null && flat ? lens(r, s, c) : null; if (to !== undefined && !flat && s?.isScene && c?.isCamera && !s.overrideMaterial) film(r, s, c, to);
       if (!flat && s?.isScene && c?.isCamera) { if (!scene3 || s === scene3 || (s.children?.length || 0) >= (scene3.children?.length || 0) || now() - eyeAt > 1000) { scene3 = s; if (c.isPerspectiveCamera || !eye) eye = c; eyeAt = now(); } }
       const l = st.bright && !flat && s?.isScene && takes(s) && lamp(s); if (clean(st) && s?.fog) { fogs.set(s, s.fog); s.fog = null; }
       let ghost = null; if (c === eye && !flat) { if (free && st.fly && drift) ghost = shift(c, drift); else if (me?.sure && me.hold && !me.two) { const h = me.hold, q = me.ref, w = [st.clip ? h[0] - q.x : 0, h[1] - q.y, st.clip ? h[2] - z(q) : 0], m = Math.hypot(...w); if (m > 1e-5 && m < base() * 6) ghost = shift(c, w); } } /* the game pulls you down or out of a wall before it draws: show where you really are, or it shakes */ const wide = st.fx && c?.isPerspectiveCamera && c.fov > 95 && c.updateProjectionMatrix ? c.fov : 0; if (wide) { c.fov = 80; c.updateProjectionMatrix(); }
-      const back = l && Array.isArray(s.children) ? flatten(r, s, l) : null; try { return o.apply(this, arguments); } finally { plain?.(); back?.(); if (c === eye && !flat && s?.isScene) K.drawn?.(r.domElement); if (ghost) ghost(); if (wide) { c.fov = wide; c.updateProjectionMatrix(); } }
+      const back = l && Array.isArray(s.children) ? flatten(r, s, l) : null; try { return o.apply(this, arguments); } finally { plain?.(); back?.(); if (c === eye && !flat && s?.isScene) { K.drawn?.(r.domElement); K.after?.(); } if (ghost) ghost(); if (wide) { c.fov = wide; c.updateProjectionMatrix(); } }
     };
   }
   let eyeAt = 0; const wrap3 = on => { for (const [r, o] of R) { if (on && !o) { const f = r.render, w = through(r, f); R.set(r, { f, w, own: Object.prototype.hasOwnProperty.call(r, 'render') }); r.render = w; } else if (!on && o) { if (r.render === o.w) { if (o.own) r.render = o.f; else delete r.render; } R.set(r, null); } } };
@@ -186,20 +187,22 @@ function deep() {
   /* ---- supplies that never run out: they can go up, but not down ---- */
   let gt = 0; const fill = () => { for (const g of goods) if (g.h !== null) { const v = safe(g.get); if (!num(v)) continue; if (v > g.h) g.h = v; else if (v < g.h) safe(() => g.set(g.h)); } }, start = g => { const v = safe(g.get); if (!num(v)) return; let h = v; if (g.o) { const b = g.n.replace(/^cur(rent)?_?/i, '').toLowerCase(); for (const k of Object.keys(g.o)) if (new RegExp(`^(max(imum)?_?${b}|${b}_?max|start(ing)?_?${b})$`, 'i').test(k) && num(own1(g.o, k)) && own1(g.o, k) > h) h = own1(g.o, k); } g.h = h > 0 ? h : VITAL.test(g.n) ? 1 : 99; };
   const stock = () => { const on = goods.some(g => g.h !== null); own.ci.call(window, gt); gt = on ? own.si.call(window, fill, 30) : 0; if (on) fill(); };
-  const names = () => { const m = new Map(); for (const g of goods) { const k = g.n.toLowerCase().replace(/_/g, ''); const e = m.get(k) || { n: g.n.replace(/_+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim().slice(0, 24), v: null, on: false }; const v = safe(g.get); if (num(v)) e.v = e.v === null ? v : Math.max(e.v, v); e.on ||= g.h !== null; m.set(k, e); } return [...m].slice(0, 10); };
+  const names = () => { const m = new Map(); for (const g of goods) { const k = g.n.toLowerCase().replace(/_/g, ''); const e = m.get(k) || { n: g.n.replace(/_+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim().slice(0, 24), v: null, on: false }; const v = safe(g.get); if (num(v)) e.v = e.v === null ? v : Math.max(e.v, v); e.on ||= g.h !== null && !g.god; m.set(k, e); } return [...m].slice(0, 10); };
   K.keepup = (i, on) => { const e = names()[i]; if (!e) return; for (const g of goods) if (g.n.toLowerCase().replace(/_/g, '') === e[0]) { if (on) start(g); else g.h = null; } stock(); };
 
+  K.vital = on => { for (const g of goods) if (VITAL.test(g.n)) { if (on && g.h === null && !g.no) { start(g); g.god = true; } else if (!on && g.god) { g.god = false; if (!st.inf) g.h = null; } } stock(); }; // invincible: only what keeps you alive
+
   /* ---- switching ---- */
-  function apply() { others(); wrap3(clean(st) || wants() || st.marks.length > 0); if (clean(st)) effects(true); if (st.inf) { for (const g of goods) if (g.h === null && !g.no) start(g); stock(); } if (wants() && !loop) { lastT = now(); loop = own.raf.call(window, beat); } }
+  function apply() { others(); wrap3(draws()); if (clean(st)) effects(true); if (st.inf) { for (const g of goods) if (g.h === null && !g.no) start(g); stock(); } if (wants() && !loop) { lastT = now(); loop = own.raf.call(window, beat); } }
   K.deepset = s => {
-    const was = st; st = { bright: s.bright || 0, fx: !!s.fx, walk: s.walk || 1, jump: s.jump || 1, fly: !!s.fly, clip: !!s.clip, inf: !!s.inf, rate: s.rate || 2, marks: s.marks || [], hide: !!s.hide, loot: !!s.loot }; if (!st.bright && was.bright) { restore('lit'); glBack(); lit = false; } if (!clean(st) && clean(was)) { effects(false); fogBack(); } if (st.bright && was.bright && st.bright !== was.bright) restore('lit'); if (!st.fly) drift = null; if (!st.inf && was.inf) { for (const g of goods) g.h = null; stock(); } if (me && !wants()) me.hold = null; if (me && was.clip !== st.clip) me.hold = null; apply();
+    const was = st; st = { bright: s.bright || 0, fx: !!s.fx, walk: s.walk || 1, jump: s.jump || 1, fly: !!s.fly, clip: !!s.clip, inf: !!s.inf, rate: s.rate || 2, marks: s.marks || [], hide: !!s.hide, loot: !!s.loot, aim: !!s.aim, silent: !!s.silent, trig: !!s.trig, god: !!s.god, still: !!s.still }; if (!st.bright && was.bright) { restore('lit'); glBack(); lit = false; } if (!clean(st) && clean(was)) { effects(false); fogBack(); } if (st.bright && was.bright && st.bright !== was.bright) restore('lit'); if (!st.fly) drift = null; if (!st.inf && was.inf) { for (const g of goods) g.h = null; stock(); } if (me && !wants()) me.hold = null; if (me && was.clip !== st.clip) me.hold = null; apply();
   };
   // "real": the light is in the game itself, so the picture as a whole doesn't have to be made brighter
   K.real = () => lit || !!st.bright && (backs.some(b => b[3] === 'lit') || R.size > 0 && (!scene3 || takes(scene3) && !!lamp(scene3)));
-  K.seen = () => ({ dug, engine: R.size ? 'three' : bab.size ? 'babylon' : pcs.size ? 'playcanvas' : '', real: K.real(), me: me ? 'yes' : free ? 'camera' : gone > 1 ? 'none' : wants() ? 'learn' : '', fx: comps.size + bab.size > 0, goods: names().map(([, e]) => e), ...K.found?.() });
+  K.seen = () => ({ dug, engine: R.size ? 'three' : bab.size ? 'babylon' : pcs.size ? 'playcanvas' : '', real: K.real(), me: me ? 'yes' : free ? 'camera' : gone > 1 ? 'none' : wants() ? 'learn' : '', fx: comps.size + bab.size > 0, goods: names().map(([, e]) => e), ...K.found?.(), game: K.game?.() || null, tuned: K.tuned?.() || [] });
   K.where = () => ({ cam: camAt()?.p || null, me: me && me.p, n: me?.all.length || 0, vel: me?.vel.length || 0, v0, two: !!me?.two, learn: learn && [learn.f, learn.i], sure: !!me?.sure, hunch: me?.hunch?.length || 0, vy: me?.vy.length || 0, vecs: vecs.length, free, drift, gone, dug }); // for the tests
-  let peekT = 0; const peek = () => { wrap3(true); own.ct.call(window, peekT); peekT = own.st.call(window, () => wrap3(clean(st) || wants() || st.marks.length > 0), 2500); }; // while the panel is open it has to know where you are
-  K.body = { peek, solid: () => R.size > 0, now, num, safe, own1, vec, z, camAt, base, eye: () => eye, bab, pcs, me: () => me, st: () => st, looks: () => looks, two: () => flat(), scene: () => scene3, wake: () => { if (!loop) { lastT = now(); loop = own.raf.call(window, beat); } wrap3(clean(st) || wants() || st.marks.length > 0); } }; mine.add(K.body);
-  let last = 0; K.need = () => { const any = st.bright || st.fx || st.inf || st.marks.length || wants(); if (!any || dug > 7 || now() - last < 2200 * Math.min(dug, 4)) return false; const y = !dug || wants() && !me && !free && !vecs.length && gone < 2 || (st.marks.length || st.hide || st.loot) && K.none?.() || st.inf && !goods.length || (st.bright || st.fx) && !R.size && !bab.size && !pcs.size && !lit; if (y) last = now(); return y; }; // the game may still have been loading
+  let peekT = 0; const peek = () => { wrap3(true); own.ct.call(window, peekT); peekT = own.st.call(window, () => wrap3(draws()), 2500); }; // while the panel is open it has to know where you are
+  K.body = { peek, solid: () => R.size > 0, now, num, safe, own1, vec, z, camAt, base, eye: () => eye, bab, pcs, me: () => me, st: () => st, looks: () => looks, two: () => flat(), scene: () => scene3, wake: () => { if (!loop) { lastT = now(); loop = own.raf.call(window, beat); } wrap3(draws()); } }; mine.add(K.body);
+  let last = 0; K.need = () => { const play = !!K.wish?.() || st.aim || st.silent || st.trig || st.god || st.still, any = st.bright || st.fx || st.inf || st.marks.length || play || wants(); if (!any || dug > 7 || now() - last < 2200 * Math.min(dug, 4)) return false; const y = !dug || wants() && !me && !free && !vecs.length && gone < 2 || (st.marks.length || st.hide || st.loot || play) && K.none?.() || st.inf && !goods.length || (st.bright || st.fx) && !R.size && !bab.size && !pcs.size && !lit; if (y) last = now(); return y; }; // the game may still have been loading
 }
-module.exports = `(${deep})();` + require('./cheats-glow') + require('./cheats-things');
+module.exports = `(${deep})();` + require('./cheats-glow') + require('./cheats-things') + require('./cheats-play') + require('./cheats-tune');

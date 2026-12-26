@@ -2,7 +2,7 @@
 /* Highlights the real 3D shape of a thing, through walls: its own model is drawn once more, flat and in color, on a see-through layer of our own, with a line and a soft glow around it.
    The game's own drawing isn't touched. Knows the models of three.js, Babylon and PlayCanvas, and moves with their bones. */
 function glow() {
-  const K = window[Symbol.for('glide.cheats')], B = K?.body; if (!B || K.glow) return; const { mine } = K.inner, { now, num, safe } = B;
+  const K = window[Symbol.for('glide.cheats')], B = K?.body; if (!B || K.glow) return; K.texts?.push(Function.prototype.toString.call(glow)); const { mine } = K.inner, { now, num, safe } = B;
   const VS = `#version 300 es
   layout(location=0) in vec3 p; layout(location=1) in vec4 bi; layout(location=2) in vec4 bw; uniform mat4 vp, w, b0, b1; uniform highp sampler2D bones; uniform bool skin; out vec3 q;
   mat4 bone(float i) { int y = int(i + .5); return mat4(texelFetch(bones, ivec2(0, y), 0), texelFetch(bones, ivec2(1, y), 0), texelFetch(bones, ivec2(2, y), 0), texelFetch(bones, ivec2(3, y), 0)); }
