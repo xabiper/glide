@@ -27,7 +27,7 @@ const PageFX = (() => {
     gl.disable(gl.BLEND); if (live.length) raf = requestAnimationFrame(frame); else { gl.clear(gl.COLOR_BUFFER_BIT); cv.style.display = 'none'; }
   }
   return {
-    kinds: ['Shatter', 'Burn', 'Black hole', 'Off'],
+    kinds: ['Shatter', 'Burn', 'Black hole', 'Petals', 'Off'],
     async play(kind, src, rect, hit) { // rect and hit are in stage pixels
       if (CALM || !src) return; kind = { Shatter: 'shatter', Burn: 'burn', 'Black hole': 'hole' }[kind]; if (!kind) return; const im = new Image(); im.src = src; try { await im.decode(); init(); } catch { return; }
       const { gl } = G, d = Math.min(devicePixelRatio, 1.5), s = $('#stage'); W = s.clientWidth; H = s.clientHeight; if (!live.length || cv.width !== Math.round(W * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); } cv.style.display = 'block';

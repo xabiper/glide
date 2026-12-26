@@ -175,4 +175,4 @@ const Flow = (() => {
   };
 })();
 // a picture that ships with Glide, ready for the graphics chip
-const picture = async n => createImageBitmap(new Blob([await glide.media(n)]), { imageOrientation: 'flipY', premultiplyAlpha: 'none' });
+const picture = async (n, alpha) => createImageBitmap(new Blob([await glide.media(n)]), { imageOrientation: 'flipY', premultiplyAlpha: alpha ? 'premultiply' : 'none' });

@@ -45,7 +45,7 @@ jobs:
             node test/all.mjs core core2 foot away || ok=1
             node test/all.mjs ov priv pill || ok=1
             node test/all.mjs themes || ok=1
-            node test/all.mjs worlds fx || ok=1
+            node test/all.mjs worlds fx pepper || ok=1
             node test/all.mjs glass glass2 glass3 skins || ok=1 ;;
           helper)
             node test/all.mjs duo duo2 || ok=1

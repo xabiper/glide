@@ -447,3 +447,16 @@ body.ai #side footer #space-dots button { flex-shrink: 1; }
 .goods { display: flex; flex-wrap: wrap; gap: 6px; } .good { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--fill); color: var(--ink); font-size: 12px; font-weight: 540; } .chr .more .good em { width: auto; color: var(--ink2); } .good.on { background: var(--accent); color: var(--on-accent, #fff); } .chr .more .good.on em { color: inherit; opacity: .8; }
 .cheats footer { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 14px 5px; border-top: .5px solid var(--line); font-size: 12.5px; } .cheats footer small { flex: 1; color: var(--ink2); font-size: 11.5px; line-height: 1.3; } .lockd { display: grid; gap: 6px; padding: 8px 18px 20px; } .lockd > i { color: var(--accent); } .lockd p { color: var(--ink2); font-size: 12.5px; line-height: 1.45; }
 .keyb { min-width: 92px; max-width: 230px; min-height: 31px; padding: 4px 12px; border-radius: 9px; background: var(--fill); font-weight: 580; } .keyb:hover { background: var(--fill2); } .keyb.on { box-shadow: 0 0 0 1.5px var(--accent); color: var(--accent); font-size: 12.5px; line-height: 1.3; } #prefs .line[hidden] { display: none; }
+
+/* ---- Pepper mode ---- */
+.w-pepper { background-image: url(gen/themes/pepper.jpg); }
+#petals { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9000; display: none; }
+#sprig { display: none; pointer-events: none; }
+body.pepper { --accent: oklch(.8 .13 354); } body.pepper #start.t-dark { --accent: oklch(.84 .11 354); }
+#start.bloom { animation: bloom 1.15s cubic-bezier(.3, .1, .3, 1); mask: linear-gradient(97deg, #000 44%, transparent 56%) 0 0 / 240% 100% no-repeat; }
+@keyframes bloom { from { mask-position: 100% 0; } to { mask-position: 0 0; } }
+body.pepper #sprig { display: block; position: fixed; left: 0; bottom: 74px; width: var(--sw); height: 172px; z-index: 9; background: url(media/pepper-sprig.webp) left -46px top 0 / 312px auto no-repeat; opacity: .8; mask: linear-gradient(90deg, #000 70%, transparent); transition: opacity .4s; } body.pepper.collapsed #sprig, body.pepper.pagefs #sprig, body.pepper.ai #sprig { opacity: 0; }
+body.pepper .tab.loading .fav::after { inset: -6px; border: 0; border-radius: 0; background: url(media/pepper-flower.webp) center / contain no-repeat; animation: spin 1.7s linear infinite; } body.pepper .tab.loading .fav > * { transform: scale(0); }
+body.pepper .newtab:hover svg { color: var(--accent); }
+body.pepper.grown #sprig { opacity: .22; }
+#start[data-world=pepper] .chip { background: rgb(28 16 42 / .55); color: rgb(246 236 246 / .94); text-shadow: none; } #start[data-world=pepper] .chip:hover { background: rgb(74 40 84 / .66); color: white; } #start[data-world=pepper] #shortcuts { margin-left: 0; }

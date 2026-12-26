@@ -364,7 +364,7 @@ const handle = (name, fn) => ipcMain.handle(name, (e, ...a) => {
 const pageOf = (s, id) => { const wc = Number.isInteger(id) && id === (id | 0) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; }, guestOf = (s, id) => { const wc = pageOf(s, id); if (wc) smooth.wake(wc); return wc; }; // a page that was paused goes on as soon as Glide or the assistant needs it
 
 // Pictures and sounds that come with Glide. The window can't fetch files itself, so it asks for them by name.
-handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|wav|flac|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
+handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|webp|wav|flac|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
 handle('load', s => {
   const urls = s.isPrivate ? s.urls.splice(0) : pendingUrls.splice(0), { name: _n, ...prefs } = (s.isPrivate && readJSON('state.json', null)?.settings) || {}; // incognito follows your settings, but knows nothing else
   return { state: s.isPrivate ? null : readJSON('state.json', null), prefs, history: s.isPrivate ? [] : readJSON('history.json', []), user: os.userInfo().username, urls, version: app.getVersion(), chrome: process.versions.chrome };
