@@ -43,7 +43,7 @@ function page() {
   let xray = false, wire = false, shine = false, solid = 0; const GL = [], KINDS = [['drawElements', 1], ['drawArrays', 2], ['drawElementsInstanced', 1], ['drawArraysInstanced', 2], ['drawRangeElements', 3]];
   function hook(on) {
     if (on === !!GL.length) return; if (!on) { for (const [P, n, o, w] of GL.splice(0)) if (P[n] === w) P[n] = o; return; }
-    for (const T of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (T) for (const [n, c] of KINDS) { const P = T.prototype, o = P[n]; if (!o) continue; const w = function () { if (shine) K.tune?.(this); const m = arguments[0]; if (m < 4 || m > 6 || arguments[c] <= 6 || !this.isEnabled(2929)) return o.apply(this, arguments); solid++; return xray || wire ? thin(this, o, arguments) : o.apply(this, arguments); }; P[n] = w; GL.push([P, n, o, w]); }
+    for (const T of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (T) for (const [n, c] of KINDS) { const P = T.prototype, o = P[n]; if (!o) continue; const w = function () { if (mine.has(this)) return o.apply(this, arguments); if (shine) K.tune?.(this); const m = arguments[0]; if (m < 4 || m > 6 || arguments[c] <= 6 || !this.isEnabled(2929)) return o.apply(this, arguments); solid++; return xray || wire ? thin(this, o, arguments) : o.apply(this, arguments); }; P[n] = w; GL.push([P, n, o, w]); }
   }
   function thin(g, o, a) {
     if (wire) a = [3, ...Array.prototype.slice.call(a, 1)]; if (!xray || g.isEnabled(3042)) return o.apply(g, a); // already see-through: glass, smoke
