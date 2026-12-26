@@ -1,6 +1,8 @@
 // Pepper mode: the garden, pages that leave as petals from left to right, tabs that arrive on a gust, and everything back as it was afterwards.
 module.exports = async ({ js, shot, ok, wait, cmd, wc, U }) => {
   const til = async (code, n = 60) => { for (let i = 0; i < n; i++) { if (await js(code)) return true; await wait(200); } return false; };
+  // computers with animations switched off get no petals at all; this test is about the petals
+  console.log('reduced motion here:', await js(`(()=>{const real=window.matchMedia.bind(window),was=real('(prefers-reduced-motion: reduce)').matches;window.matchMedia=q=>/reduced-motion/.test(q)?{matches:false,addEventListener(){},removeEventListener(){}}:real(q);return was})()`));
   await js(`(S.settings.intro=false,S.settings.theme='light',S.settings.closeFx='Burn',pickWorld(space(),'rain'),pushSettings(),1)`); await wait(900);
   ok('off to begin with', await js(`!Pepper.on() && World.name==='rain' && getComputedStyle($('#sprig')).display==='none'`));
   ok('the assistant can turn it on', /Pepper mode is on/.test(await js(`Assist.call('theme',{pepper_mode:true})`)));
@@ -27,5 +29,6 @@ module.exports = async ({ js, shot, ok, wait, cmd, wc, U }) => {
   await js(`$('[aria-label="Pepper mode"]').click()`); await wait(500); ok('and turn it off again', await js(`!Pepper.on() && $('[aria-label="Pepper mode"]').getAttribute('aria-checked')==='false'`)); await js(`hideCard('#prefs')`);
   ok('everything as it was', await js(`World.name==='rain' && S.settings.closeFx==='Burn' && shade()==='light' && !document.body.classList.contains('pepper') && S.settings.pepperWas===undefined`));
   await js(`(Pepper.turn(true),pickWorld(space(),'ocean'),1)`); await wait(400); ok('choosing another theme leaves it too', await js(`!Pepper.on() && World.name==='ocean'`));
+  await til('!Petals.busy'); await js(`(S.settings.calm=true,Pepper.turn(true),1)`); await js(`openTab('${U}/two')`); await wait(900); const m = await js('space().tabs.length'), quiet = await js('CALM && !Petals.busy'); cmd('close-tab'); await wait(500); console.log('less motion', quiet, m, JSON.stringify(await js('[CALM,Petals.busy,space().tabs.length]'))); ok('no petals for who wants less motion', quiet && await js(`!Petals.busy && space().tabs.length===${m - 1}`)); await js(`(S.settings.calm=false,Pepper.turn(false),1)`);
   await js('saveNow()');
 };
