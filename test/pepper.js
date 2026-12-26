@@ -25,7 +25,7 @@ module.exports = async ({ js, shot, ok, wait, cmd, wc, U }) => {
   await js(`hideCard('#prefs')`); ok('and leaves with them', await til(`!$('.garl.prefs').classList.contains('up')`));
 
   await js(`openTab('${U}/two')`); await wait(500); ok('a tab arrives with petals', await js('Petals.busy>0')); await wait(1500); ok('and they clear away', await til('!Petals.busy'));
-  const n = await js('space().tabs.length'); cmd('close-tab'); ok('a page leaves as petals', await til('Petals.last&&Petals.busy>0')); await shot('leaving');
+  const n = await js('space().tabs.length'); await js(`(S.settings.sounds=true,Sound.played.splice(0),1)`); cmd('close-tab'); ok('a page leaves as petals', await til('Petals.last&&Petals.busy>0')); ok('with the sound of petals', await js(`Sound.played.join()==='petals'`) && await js(`Sound.get('s-petals').then(b=>b.duration>3&&b.numberOfChannels===2)`)); await shot('leaving');
   const w = await js('Petals.last'); console.log('petals', JSON.stringify(w)); ok('from left to right, bit by bit', w.when[0] < w.when[1] - .2 && w.when[1] < w.when[2] - .2 && w.n > 80);
   ok('ends clean', await til(`!Petals.busy && getComputedStyle($('#petals')).display==='none' && space().tabs.length===${n - 1} && $$('.pane:not(#start):not(#music)').length===[...T.values()].filter(t=>t.view).length`));
   cmd('new-tab'); await wait(250); await shot('new-tab'); ok('the new tab is there afterwards', await til(`!start.classList.contains('bloom') && isStart(active())`)); ok('and can be typed in', await til(`document.activeElement.id==='start-q'`));

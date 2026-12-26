@@ -97,14 +97,14 @@ function closeTab(t, quiet) {
   const el = t.el, r = el.offsetTop, w = el.offsetWidth; if (!quiet && s.id === S.cur && !over) Pepper.closed(el);
   flip($$('.tab', s.el).filter(e => e !== el).concat($('.newtab', s.el)), () => { el.style.cssText = `position:absolute;top:${r}px;width:${w}px;pointer-events:none`; });
   anim(el, [{ opacity: 1 }, { opacity: 0, transform: 'translateX(-26px) scale(.94)' }], 220, 'ease-out').onfinish = () => el.remove();
-  if (!quiet) Sound.ui(live(t) && t.view.classList.contains('on') && !over && !CALM && !t.errEl && { Shatter: 'shatter', Burn: 'burn', 'Black hole': 'hole' }[S.settings.closeFx] || 'close'); leavePage(t); hover(null);
+  const snd = quiet ? null : live(t) && t.view.classList.contains('on') && !over && !CALM && !t.errEl && { Shatter: 'shatter', Burn: 'burn', 'Black hole': 'hole', Petals: 'petals' }[S.settings.closeFx] || 'close'; if (snd && snd !== 'petals') Sound.ui(snd); leavePage(t, snd === 'petals'); /* that one starts together with the first petal */ hover(null);
   if (s.id === S.cur) { const n = active(); if (n && n.url && !n.wv && !n.atStart) ensureView(n); paintAll(); focusPage(); }
   if (over) renderOverview(); save();
 }
-async function leavePage(t) {
+async function leavePage(t, rustle) {
   const v = t.view; if (!live(t) || !v.classList.contains('on') || over || CALM || S.settings.closeFx === 'Off' || t.errEl) return dropView(t, true);
   const sr = stage.getBoundingClientRect(), r = v.getBoundingClientRect(), box = { x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height }; let x = PX - sr.left, y = PY - sr.top; if (PX === null || x < box.x || y < 0) { x = box.x + box.w * (.35 + Math.random() * .3); y = box.h * (.35 + Math.random() * .25); }
-  v.style.zIndex = 3; const src = await Promise.race([glide.capture(t.wcId, Math.round(Math.min(1500, r.width * 1.4))), new Promise(ok => setTimeout(ok, 450))]); const played = S.settings.closeFx === 'Petals' ? await Petals.leave(src, r) : await PageFX.play(S.settings.closeFx, src, box, [x, y]); dropView(t, !played);
+  v.style.zIndex = 3; const src = await Promise.race([glide.capture(t.wcId, Math.round(Math.min(1500, r.width * 1.4))), new Promise(ok => setTimeout(ok, 900))]); const played = S.settings.closeFx === 'Petals' ? await Petals.leave(src, r, () => rustle && Sound.ui('petals')) : await PageFX.play(S.settings.closeFx, src, box, [x, y]); if (rustle && !played) Sound.ui('close'); dropView(t, !played);
 }
 function reopen() { const c = closed.pop(); if (!c) return toast('Nothing to reopen', { ic: 'undo-2', ms: 1400 }); const sp = space(c.space) ? c.space : S.cur; if (sp !== S.cur) goSpace(sp); const t = openTab(c.url, { how: 'foreground' }); t.title ||= c.title; t.icon ||= c.icon; paintTab(t); }
 

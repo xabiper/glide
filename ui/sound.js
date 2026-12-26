@@ -3,7 +3,7 @@
    like S. Which key it was is only used to pick the sound, and never in password boxes. */
 const Sound = (() => {
   const R = Math.random, files = new Map(), played = []; let cx, out, idle, strokes = null, probe = null, waking = false, lastUI = 0, lastKey = 0;
-  const KEYS_ = ['Off', 'Old school', 'Creamy', 'Thocky', 'Clicky', 'Tactile', 'Smooth', 'Typewriter', 'Bubbles'], UI = ['close', 'shatter', 'burn', 'hole'];
+  const KEYS_ = ['Off', 'Old school', 'Creamy', 'Thocky', 'Clicky', 'Tactile', 'Smooth', 'Typewriter', 'Bubbles'], UI = ['close', 'shatter', 'burn', 'hole', 'petals'];
 
   /* ---- playing them ---- */
   function context() {
