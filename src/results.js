@@ -168,10 +168,22 @@ input{all:unset;flex:1;min-width:0;height:100%;padding:0 10px;font:480 16.5px/1 
 
   let S = null, root = null, host = null, ui = {}, mode = '', eye = null, timer = 0, born = 0, seen = new Map(), lives = new Map(), sel = null, hot = null, on = null, href = '', n = 0, ro = null, bro = null, orig = false, list = [], at = -1, asked = 0, gaveUp = 0;
   const url = () => new URL(location.href), q = () => url().searchParams.get('q') || '', css = () => { const s = new CSSStyleSheet(); s.replaceSync(CSS); return s; };
+  // Pepper mode: the same white roses as the rest of Glide. The pictures come from Glide itself, the page never sees them.
+  const PEPPER = f => `
+:host{--petal:linear-gradient(168deg,oklch(.99 .006 350),oklch(.945 .026 352) 55%,oklch(.885 .056 354));--bruise:oklch(.31 .085 350);--edge:oklch(.9 .06 352/.24)}
+form::before,.main>.card:first-child:not(.sk)::after,.ai .hd::before,.side:not(:empty)::before,.nav::before,.top::after{content:'';position:absolute;pointer-events:none;background:url(${f.corner}) center/contain no-repeat}form::before,.main>.card:first-child:not(.sk)::after,.side:not(:empty)::before{filter:brightness(1.09) drop-shadow(0 4px 8px oklch(.1 .04 330/.45))}
+form::before{width:104px;height:104px;right:-38px;top:-38px;z-index:2}.eng{margin-left:26px}.main>.card:first-child:not(.sk)::after{width:104px;height:104px;right:-32px;top:-37px;z-index:2}.side:not(:empty)::before{width:142px;height:142px;right:-46px;top:-47px;z-index:2}
+.top::after{left:var(--pad);right:var(--pad);bottom:-13px;height:26px;background:url(${f.vine}) center/auto 26px repeat-x;mask:linear-gradient(90deg,transparent,#000 9% 91%,transparent);opacity:.94}.cols{padding-top:26px}
+.box{background:linear-gradient(170deg,oklch(.35 .065 346/.92),oklch(.25 .05 338/.94));box-shadow:inset 0 0 0 1px var(--edge),0 8px 26px rgb(0 0 0/.2)}.box:hover{background:linear-gradient(170deg,oklch(.38 .068 346/.92),oklch(.27 .05 338/.94))}
+.ib.go,.eng .on,.eng .on:hover,.tabs>.on,.nav>*:hover,.pills a:hover,.links a:hover,.more:hover,.pk:hover{background:var(--petal);color:var(--bruise);box-shadow:0 1px 0 rgb(255 255 255/.7) inset,0 3px 12px oklch(.12 .05 340/.3)}.links a:hover span,.links a:hover b,.pills a:hover .i{color:inherit}
+.card{border-radius:24px 24px 24px 9px;box-shadow:inset 0 0 0 1px var(--edge),0 10px 30px oklch(.1 .04 330/.26)}.links a{border-radius:16px 16px 16px 6px}.tabs>*,.pills a{border-radius:18px 18px 18px 7px}.sug{border-radius:22px;box-shadow:inset 0 0 0 1px var(--edge),0 24px 60px rgb(0 0 0/.4)}.sug button{border-radius:15px 15px 15px 5px}.sug button.at{background:var(--petal);color:var(--bruise)}.sug button.at .i{color:inherit}
+.ai::before{background:conic-gradient(from var(--a),oklch(.97 .02 352),oklch(.8 .12 354),oklch(.95 .03 352),oklch(.74 .13 356),oklch(.97 .02 352))}.ai .hd::before{position:static;width:26px;height:26px;flex:none;background-image:url(${f.rose})}.ai .hd>.i:first-child{display:none}
+.nav{position:relative;padding-top:52px}.nav::before{left:50%;top:10px;width:300px;height:30px;margin-left:-150px;background-image:url(${f.vine})}.nav>*{border-radius:22px 22px 22px 8px}`;
+  let worn = false; const wear = () => { const f = S?.flowers || null; if (!root || worn === !!f) return; worn = !!f; root.adoptedStyleSheets = f ? [css(), new CSSStyleSheet()] : [css()]; if (f) root.adoptedStyleSheets[1].replaceSync(PEPPER(f)); };
   const to = u => { location.href = web(u); }, search = (s, k = kindOf(url())) => { s = s.trim(); if (s) { ui.sug.hidden = true; to((GO[S.site][k] || GO[S.site].all)(enc(s))); } };
 
   function build() {
-    host = document.createElement('glide-page'); root = host.attachShadow({ mode: 'closed' }); root.adoptedStyleSheets = [css()]; host.toggleAttribute('calm', !!S.calm); const k = kindOf(url()), m = mark();
+    host = document.createElement('glide-page'); root = host.attachShadow({ mode: 'closed' }); root.adoptedStyleSheets = [css()]; worn = false; wear(); host.toggleAttribute('calm', !!S.calm); const k = kindOf(url()), m = mark();
     ui.in = h('input', { value: q(), type: 'text', spellcheck: false, autocomplete: 'off', placeholder: 'Search with ' + NAMES[S.site], 'aria-label': 'Search', oninput: () => suggest(), onfocus: () => { ui.form.classList.add('on'); }, onblur: () => setTimeout(() => { if (root.activeElement !== ui.in) shut(); }, 90) });
     ui.x = h('button.ib', { type: 'button', 'aria-label': 'Clear', onclick: () => { ui.in.value = ''; ui.in.focus(); suggest(); } }, icon('x')); ui.sug = h('div.sug', { hidden: true, role: 'listbox' });
     ui.form = h('form', { role: 'search', onsubmit: e => { e.preventDefault(); search(at >= 0 ? list[at] : ui.in.value); } }, h('div.box', {}, icon('search'), ui.in, ui.x, h('button.ib.go', { type: 'submit', 'aria-label': 'Search' }, icon('go'))), ui.sug);
@@ -285,7 +297,7 @@ input{all:unset;flex:1;min-width:0;height:100%;padding:0 10px;font:480 16.5px/1 
     kind: () => kindOf(url()), NAMES,
     // cb(what): 'own' | 'wrap' | 'off' asks guest.js to switch, 'drawn' says there is something to see, 'live' hands over a box to colour
     start(s, cb) { S = s; on = cb; href = location.href; show(kindOf(url()) === 'all' ? 'own' : 'wrap'); return mode; }, show, soon,
-    update(s) { S = s; if (host) host.toggleAttribute('calm', !!s.calm); if (location.href !== href) { href = location.href; if (ui.in && root.activeElement !== ui.in) ui.in.value = q(); tabs(kindOf(url())); show(kindOf(url()) === 'all' ? 'own' : 'wrap'); return true; } return false; },
+    update(s) { S = s; if (host) host.toggleAttribute('calm', !!s.calm); wear(); if (location.href !== href) { href = location.href; if (ui.in && root.activeElement !== ui.in) ui.in.value = q(); tabs(kindOf(url())); show(kindOf(url()) === 'all' ? 'own' : 'wrap'); return true; } return false; },
     stop(keepBar) { eye?.disconnect(); eye = null; clearTimeout(timer); timer = 0; for (const e of [...lives.keys()]) free(e); document.documentElement.removeAttribute('data-glr'); if (!keepBar) { host?.remove(); ro?.disconnect(); bro?.disconnect(); host = root = null; ui = {}; } mode = ''; seen.clear(); },
     get root() { return root; }, // for the assistant, which runs in this same closed-off world
     get mode() { return mode; }, get query() { return q().slice(0, 200); }, get lives() { return [...lives.keys()]; },

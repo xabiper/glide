@@ -176,3 +176,7 @@ const Flow = (() => {
 })();
 // a picture that ships with Glide, ready for the graphics chip
 const picture = async (n, alpha) => createImageBitmap(new Blob([await glide.media(n)]), { imageOrientation: 'flipY', premultiplyAlpha: alpha ? 'premultiply' : 'none' });
+
+// Is this window the one in front? A page only knows about itself, and a click into a website takes the focus away from Glide's own page, so the window tells.
+let FRONT = document.hasFocus(); const inFront = () => FRONT || document.hasFocus() || glide.test;
+glide.on(m => { if (m.type === 'front') { FRONT = m.on; if (m.on) dispatchEvent(new Event('front')); } });

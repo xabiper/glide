@@ -10,13 +10,19 @@ module.exports = async ({ js, shot, ok, wait, cmd, wc, U }) => {
   ok('the garden loads', await til('World.about()?.ready')); await wait(1500); await shot('garden');
   ok('flowers in the sidebar', await js(`getComputedStyle($('#sprig')).display==='block'`)); ok('the petals are ready', await til('Petals.ready()'));
 
-  // push a lantern that nothing covers
+  // push the swing
   const at = async p => { const r = await js('(r=>[r.left,r.top])(start.getBoundingClientRect())'); for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x: Math.round(r[0] + p[0]), y: Math.round(r[1] + p[1]), button: 'left', clickCount: 1 }); };
-  const free = await js(`World.about().lamps.findIndex(l=>{const r=start.getBoundingClientRect(),e=document.elementFromPoint(r.left+l.at[0],r.top+l.at[1]);return e&&start.contains(e)&&!e.closest('button,input,.omni,.start-in')})`);
-  ok('a lantern is within reach', free >= 0);
-  const angle = () => js(`Math.abs(World.about().lamps[${free}].a)`), still = await angle(); await at(await js(`World.about().lamps[${free}].at`)); let far = 0;
+  ok('no lanterns in the tree', await js(`World.about().lamps===undefined`));
+  const angle = () => js(`Math.abs(World.about().seat.a)`), still = await angle(); await at(await js(`World.about().seat.at`)); let far = 0;
   for (let i = 0; i < 25; i++) { far = Math.max(far, await angle()); await wait(60); }
-  await shot('lantern'); console.log('lantern', still, far); ok('a lantern swings when you push it', far > still + .12);
+  await shot('swing'); console.log('swing', still, far); ok('the swing moves when you push it', far > still + .12);
+
+  // roses on the rest of Glide
+  const has = (q, what) => js(`(e=>!!e&&getComputedStyle(e,${JSON.stringify(what || '')}).backgroundImage.includes('pepper-'))($(${JSON.stringify(q)}))`);
+  ok('roses on the search bar', await has('#start-omni.omni,#start .omni', '::before') && await has('#sprig'));
+  await js(`(Assist.toggle(true),1)`); await wait(900); ok('and on the assistant', await has('#ai-box', '::before') && await has('#ai header', '::after')); ok('whose mark is a rose now', await til(`$('.ai-empty .mark')?.width===330`)); await shot('assistant'); await js(`(Assist.toggle(false),1)`); await wait(500);
+  await js(`prefs('General')`); ok('a garland is tied to the settings', await til(`(g=>g&&g.classList.contains('up')&&(r=>{const p=$('#prefs').getBoundingClientRect();return Math.abs(r.right-p.right-44)<3&&Math.abs(r.top-p.top+44)<3})({right:g.offsetLeft+g.offsetWidth,top:g.offsetTop}))($('.garl.prefs'))`)); ok('without covering the button that closes them', await js(`(b=>{const r=b.getBoundingClientRect(),e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return b.contains(e)})($('[aria-label="Close settings"]'))`));
+  await js(`hideCard('#prefs')`); ok('and leaves with them', await til(`!$('.garl.prefs').classList.contains('up')`));
 
   await js(`openTab('${U}/two')`); await wait(500); ok('a tab arrives with petals', await js('Petals.busy>0')); await wait(1500); ok('and they clear away', await til('!Petals.busy'));
   const n = await js('space().tabs.length'); cmd('close-tab'); ok('a page leaves as petals', await til('Petals.last&&Petals.busy>0')); await shot('leaving');
@@ -27,7 +33,7 @@ module.exports = async ({ js, shot, ok, wait, cmd, wc, U }) => {
   await js(`prefs('Look')`); await wait(500); await shot('settings');
   ok('settings show it is on', await js(`$('[aria-label="Pepper mode"]').getAttribute('aria-checked')==='true' && $$('#prefs .on').some(b=>b.textContent==='Petals')`));
   await js(`$('[aria-label="Pepper mode"]').click()`); await wait(500); ok('and turn it off again', await js(`!Pepper.on() && $('[aria-label="Pepper mode"]').getAttribute('aria-checked')==='false'`)); await js(`hideCard('#prefs')`);
-  ok('everything as it was', await js(`World.name==='rain' && S.settings.closeFx==='Burn' && shade()==='light' && !document.body.classList.contains('pepper') && S.settings.pepperWas===undefined`));
+  ok('everything as it was', await js(`World.name==='rain' && S.settings.closeFx==='Burn' && shade()==='light' && !document.body.classList.contains('pepper') && getComputedStyle($('.garl')).display==='none' && !getComputedStyle($('#start .omni'),'::before').backgroundImage.includes('pepper') && S.settings.pepperWas===undefined`));
   await js(`(Pepper.turn(true),pickWorld(space(),'ocean'),1)`); await wait(400); ok('choosing another theme leaves it too', await js(`!Pepper.on() && World.name==='ocean'`));
   await til('!Petals.busy'); await js(`(S.settings.calm=true,Pepper.turn(true),1)`); await js(`openTab('${U}/two')`); await wait(900); const m = await js('space().tabs.length'), quiet = await js('CALM && !Petals.busy'); cmd('close-tab'); await wait(500); console.log('less motion', quiet, m, JSON.stringify(await js('[CALM,Petals.busy,space().tabs.length]'))); ok('no petals for who wants less motion', quiet && await js(`!Petals.busy && space().tabs.length===${m - 1}`)); await js(`(S.settings.calm=false,Pepper.turn(false),1)`);
   await js('saveNow()');

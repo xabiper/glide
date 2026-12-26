@@ -1,4 +1,5 @@
 'use strict';
+if (location.hash === '#pepper') document.documentElement.classList.add('pepper');
 // The card that pops up when a timer is done, and the noise it makes until somebody does something about it.
 const main = document.querySelector('main'), cards = new Map(), el = (t, c, ...k) => { const e = document.createElement(t); if (c) e.className = c; e.append(...k); return e; };
 const pic = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) s.setAttribute(k, v); for (const x of d) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', x); s.append(p); } return s; };

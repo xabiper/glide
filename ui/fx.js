@@ -44,7 +44,7 @@ const Ambient = (() => {
   let last = '', busy = false; const root = document.documentElement;
   const put = c => { const k = c ? c.flat().join() : ''; if (k === last) return; last = k; document.body.classList.toggle('amb', !!c); document.body.classList.toggle('vid', !!target()?.playing); if (c) c.forEach((v, i) => root.style.setProperty('--amb' + i, `rgb(${v.join(' ')})`)); };
   async function tick() {
-    if (busy || typeof S === 'undefined' || !S || document.hidden) return; const t = target(); if (!S.settings.ambient || over || !live(t) || t.errEl || t.found) return put(null); if (Smooth.holds(t)) return; if (!document.hasFocus() && !glide.test) return;
+    if (busy || typeof S === 'undefined' || !S || document.hidden) return; const t = target(); if (!S.settings.ambient || over || !live(t) || t.errEl || t.found) return put(null); if (Smooth.holds(t)) return; if (!inFront()) return;
     busy = true; const r = t.playing ? await run(t, PageTools.videoRect) : null, c = await glide.colours(t.wcId, r).catch(() => null); busy = false; if (t === target()) put(c);
   }
   setInterval(() => { const t = typeof S !== 'undefined' && S && target(); if (t?.playing) tick(); }, 900); setInterval(tick, 4000);

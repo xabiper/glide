@@ -1,6 +1,6 @@
 'use strict';
 /* ---------- the auto optimizer ----------
-   Watches what each tab costs. A heavy page in front is made lighter (see the end of src/guest.js), and Glide's own moving theme behind it holds still. A hidden tab that keeps working hard is
+   Watches what each tab costs. A heavy page in front is made lighter (see the end of src/guest.js), and Glide's own moving theme behind it slows down. A hidden tab that keeps working hard is
    paused, exactly as it is, until you look at it again. If the computer runs out of memory, tabs you haven't touched for a while are closed until you come back to them. */
 const Smooth = (() => {
   const HOT = 60, HARD = 20, LONG = 300, SHORT = 60, cfg = () => S.settings.smooth = { on: true, off: [], ...S.settings.smooth }, hostHere = t => hostOf(t?.url || ''), offHere = t => cfg().off.includes(hostHere(t)); // in percent of one processor core, and seconds
@@ -23,7 +23,7 @@ const Smooth = (() => {
   function undo(t) { Games.off(t); if (!t.light) return paintBar(); t.light = null; t.hot = 0; if (live(t)) t.wv.send('light', false); Glass.kick(); paintBar(); }
   const left = t => { Games.left(t); if (t.light) { t.light = null; if (t === target()) paintBar(); } t.hot = t.hard = 0; }; // another page, so it starts over
   const better = l => l.before && l.after >= l.before * 1.2 && l.before < 50, words = l => better(l) ? `from ${l.before} to ${l.after} frames a second` : 'the parts you can’t see are resting';
-  function tell(t) { if (!t.light || !did(t)) return; toast(better(t.light) ? `${hostHere(t)} was heavy. It runs smoother now, ${words(t.light)}` : `${hostHere(t)} is heavy, so ${t.light.rested || t.light.clips ? words(t.light) : 'the theme behind it holds still'}`, { ic: 'gauge', ms: 5200, key: 'light', action: ['Undo', () => setOff(t, true)] }); }
+  function tell(t) { if (!t.light || !did(t)) return; toast(better(t.light) ? `${hostHere(t)} was heavy. It runs smoother now, ${words(t.light)}` : `${hostHere(t)} is heavy, so ${t.light.rested || t.light.clips ? words(t.light) : 'the theme behind it slows down'}`, { ic: 'gauge', ms: 5200, key: 'light', action: ['Undo', () => setOff(t, true)] }); }
   async function pause(t, asked) {
     if (!idle(t) || !live(t)) return 'busy'; const wv = t.wv; if (!asked && await glide.busy(t.wcId)) return 'busy'; if (t.wv !== wv || !idle(t)) return 'busy'; // somebody is in the middle of something there
     const v = t.view.style; v.visibility = 'visible'; await new Promise(r => setTimeout(r, 120)); v.visibility = ''; if (t.wv !== wv || !idle(t)) return 'busy'; // after its picture was taken a hidden page still thinks it is on screen, see sleep()
@@ -38,7 +38,7 @@ const Smooth = (() => {
   function setOff(t, off) { const l = cfg().off, k = hostHere(t), i = l.indexOf(k); if (off && i < 0) l.push(k); if (!off && i >= 0) l.splice(i, 1); if (off) for (const x of T.values()) if (hostHere(x) === k) { undo(x); go(x); } Games.push(); save(); }
 
   const sw = (on, name, f) => h('button.sw' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': String(on), 'aria-label': name, onclick: e => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', String(v)); f(v); } });
-  const row = t => page(t) && h('div.line.lt', {}, h('span', {}, 'Auto optimizer', h('small', {}, !cfg().on ? 'Off in Settings' : offHere(t) ? 'Leaves this site alone' : Games.on(t) ? 'Makes room for the game' : did(t) ? 'Made lighter: ' + (t.light.rested || t.light.clips ? words(t.light) : 'the theme holds still') : t.light?.done ? 'Heavy, but nothing here could rest' : 'Steps in when this page gets heavy')), sw(cfg().on && !offHere(t), 'Auto optimizer on this site', v => { if (v && !cfg().on) turn(true); setOff(t, !v); }));
+  const row = t => page(t) && h('div.line.lt', {}, h('span', {}, 'Auto optimizer', h('small', {}, !cfg().on ? 'Off in Settings' : offHere(t) ? 'Leaves this site alone' : Games.on(t) ? 'Makes room for the game' : did(t) ? 'Made lighter: ' + (t.light.rested || t.light.clips ? words(t.light) : 'the theme slows down') : t.light?.done ? 'Heavy, but nothing here could rest' : 'Steps in when this page gets heavy')), sw(cfg().on && !offHere(t), 'Auto optimizer on this site', v => { if (v && !cfg().on) turn(true); setOff(t, !v); }));
   const level = c => c >= 150 ? ['Very heavy', 3] : c >= HOT ? ['Heavy', 3] : c >= 20 ? ['Busy', 2] : c >= 4 ? ['Light', 1] : ['Quiet', 0], size = mb => mb >= 1000 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
   function list() { return [...T.values()].filter(t => t.wv && page(t)).sort((a, b) => (b.cpu || 0) - (a.cpu || 0) || (b.mb || 0) - (a.mb || 0)); }
   function panel() { // every open tab and what it costs

@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'">
 <title>Timer</title>
 <style>
   :root { color-scheme: light dark; --bg: #fffdfa; --ink: #1d1b19; --ink2: #6e6a65; --fill: #1d1b190f; --fill2: #1d1b191c; --hot: #e8502c; --on: #fff; --line: #0000001a; }
@@ -14,6 +14,7 @@
   .top div { flex: 1; min-width: 0; } h1 { font-size: 16px; font-weight: 650; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } p { color: var(--ink2); font-variant-numeric: tabular-nums; } .again { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--ink2); } .again:hover { background: var(--fill); color: var(--ink); } .again svg { width: 16px; height: 16px; }
   .row { display: flex; gap: 8px; margin-top: 13px; } .snz { flex: 1.25; display: flex; border-radius: 12px; background: var(--fill); overflow: hidden; } .snz button { height: 38px; } .snz .go { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; } .snz .st { width: 32px; font-size: 17px; color: var(--ink2); } .snz button:hover { background: var(--fill2); color: var(--ink); } .snz button:active { background: var(--fill2); }
   .off { flex: 1; height: 38px; border-radius: 12px; background: var(--hot); color: var(--on); font-weight: 650; } .off:hover { filter: brightness(1.06); } .off:active { transform: scale(.97); }
+  .pepper { color-scheme: dark; --bg: #3a2032; --ink: #fbf1f6; --ink2: #cbb0c0; --fill: #ffe4f01c; --fill2: #ffe4f030; --hot: #f7b3cd; --on: #55203b; --line: #ffdcec33; } .pepper .card { position: relative; background: linear-gradient(172deg, #4a2a40, #2b1826); } .pepper :is(.off, .bell) { background: linear-gradient(168deg, #fffbfc, #f8e6ee 55%, #f2c9da); } .pepper .card::before { content: ''; position: absolute; right: -9px; top: -8px; width: 34px; height: 34px; background: url(media/pepper-rose.webp) center / contain no-repeat; }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; } }
 </style>
 <main></main>

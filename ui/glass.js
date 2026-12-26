@@ -2,11 +2,11 @@
 /* The new tab page's theme, live and blurred, behind a page. The page itself is made see-through by src/guest.js, which decides where that is safe.
    Here: drawing the theme, passing the pointer on to it, and making sure the words on top stay readable. */
 const Glass = (() => {
-  const KNOWN = new Map(), B = new Map(), CFG = { on: false, amount: 60, blur: 18, much: 'Medium', off: [], office: true }, PANELS = { Little: 97, Medium: 80, 'A lot': 58 };
+  const KNOWN = new Map(), B = new Map(), CFG = { on: false, amount: 60, blur: 18, much: 'Medium', move: true, off: [], office: true }, PANELS = { Little: 97, Medium: 80, 'A lot': 58 };
   const cfg = () => S.settings.bg = { ...CFG, ...S.settings.bg }, busy = document.createElement('canvas'), eye = busy.getContext('2d', { willReadFrequently: true }); busy.width = 14; busy.height = 9; let raf = 0;
   const FIND = { google: ['Google', q => 'https://www.google.com/search?q=' + q], duckduckgo: ['DuckDuckGo', q => 'https://duckduckgo.com/?q=' + q], bing: ['Bing', q => 'https://www.bing.com/search?q=' + q], brave: ['Brave', q => 'https://search.brave.com/search?q=' + q] };
   // a new size wipes the picture, so it always gets drawn for a moment after that, also while Glide is not the app in front or things are calm
-  const awake = b => b.t.view?.classList.contains('on') && !document.hidden && (b.due > performance.now() || !document.body.classList.contains('over') && (document.hasFocus() || glide.test));
+  const awake = b => b.t.view?.classList.contains('on') && !document.hidden && (b.due > performance.now() || !document.body.classList.contains('over') && inFront());
 
   function make(t) {
     const b = { t, el: h('div.glassbg'), veil: h('div.glassveil'), w: null, name: '', at: 40, last: 0, seen: 0, slow: 0, need: 0 }; b.el.append(b.veil); t.view.prepend(b.el); B.set(t, b); b.see = new ResizeObserver(() => size(b)); b.see.observe(b.el); return b;
@@ -39,11 +39,11 @@ const Glass = (() => {
   function paint(b) { const c = cfg(), i = b.info; if (!i) return; const amount = i.mode === 'search' ? Math.max(c.amount, 40) : c.amount; b.shown = Math.max(1 - amount / 100, b.need); b.veil.style.background = `rgb(${veil(i).join(' ')})`; b.veil.style.opacity = b.shown.toFixed(3); b.el.style.setProperty('--gb', c.blur + 'px'); const f = turn(b); b.el.style.setProperty('--gt', TURN[f] || 'saturate(1)'); if (f !== b.turn) { b.turn = f; b.seen = 0; } }
 
   function frame(now) {
-    raf = 0; let any = false; for (const b of B.values()) { if (!awake(b) || !b.w || !b.W || (b.stuck > now || Smooth.holds(b.t)) && b.due <= now) continue; /* a heavy page gets the graphics chip for itself: the theme stays, but holds still */ any = true; if (now - b.last < (cfg().blur > 7 ? 42 : 31)) continue; /* blurred, a few frames less can't be seen */ const gap = now - b.last; b.last = now; if (!CALM || !b.lit || b.due > now || now - b.seen > 2500) { const dt = Math.min(.05, gap / 1000 || .03); draw(b, dt); } if (now - b.seen > 2500) { b.seen = now; guard(b); b.slow = gap > 90 && gap < 400 ? b.slow + 1 : 0; if (b.slow > 3 && !glide.test) { b.stuck = now + 60000; b.slow = 0; } } }
+    raf = 0; let any = false; for (const b of B.values()) { if (!awake(b) || !b.w || !b.W) continue; const early = b.due > now, busy_ = !early && (b.stuck > now || Smooth.holds(b.t)); if (!early && (!cfg().move || Games.on(b.t))) continue; /* a game gets the graphics chip for itself */ any = true; if (now - b.last < (busy_ ? 150 : cfg().blur > 7 ? 42 : 31)) continue; /* behind a heavy page the theme only moves a few times a second */ /* blurred, a few frames less can't be seen */ const gap = now - b.last; b.last = now; if (!CALM || !b.lit || b.due > now || now - b.seen > 2500) { const dt = Math.min(busy_ ? .2 : .05, gap / 1000 || .03); draw(b, dt); } if (now - b.seen > 2500) { b.seen = now; guard(b); b.slow = gap > 90 && gap < 400 ? b.slow + 1 : 0; if (b.slow > 3 && !glide.test) { b.stuck = now + 60000; b.slow = 0; } } }
     if (any) raf = requestAnimationFrame(frame);
   }
   const kick = () => { raf ||= requestAnimationFrame(frame); };
-  document.addEventListener('visibilitychange', kick); addEventListener('focus', kick);
+  document.addEventListener('visibilitychange', kick); addEventListener('focus', kick); addEventListener('front', kick);
 
   function drop(t) { const b = B.get(t); if (!b) return; B.delete(t); b.see.disconnect(); b.w?.end?.(); b.el.remove(); b.dock?.remove(); b.palette?.remove(); t.view?.classList.remove('glass', 'found'); if (t.found) { t.found = null; if (t.el) paintTab(t); } }
   // The page says what it is: { mode, site, pale, base }, or nothing when it stays as it is.
@@ -77,17 +77,17 @@ const Glass = (() => {
   }
 
   /* what the pages need to know. The text goes with the theme, not with light or dark mode, because the theme is what is behind it */
-  const skin = () => { const s = space(), tone = World.tone(), dark = tone ? tone === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE; return { dark, h: s.h, c: PRIVATE ? .35 : 1, calm: CALM, bg: cfg().on, panels: PANELS[cfg().much] || 80, off: cfg().off, office: cfg().office }; };
+  const skin = () => { const s = space(), tone = World.tone(), dark = tone ? tone === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE; return { dark, h: Pepper.on() ? 345 : s.h, c: PRIVATE ? .35 : 1, calm: CALM, bg: cfg().on, panels: PANELS[cfg().much] || 80, off: cfg().off, office: cfg().office, pepper: Pepper.on() }; };
   let was = ''; const push = () => { if (!S) return; const v = skin(), k = JSON.stringify(v); for (const b of B.values()) { dress(b); tint(b); b.seen = 0; paint(b); } if (k !== was) { was = k; glide.skin(v); } kick(); };
   const hostHere = t => hostOf(t?.url || ''), offHere = t => cfg().off.includes(hostHere(t)), setOff = (t, v) => { const l = cfg().off, x = hostHere(t), i = l.indexOf(x); if (v && i < 0) l.push(x); if (!v && i >= 0) l.splice(i, 1); push(); save(); };
 
   const slider = (name, key, lo, hi, unit) => { const c = cfg(), v = h('input.vol', { type: 'range', min: lo, max: hi, value: c[key], 'aria-label': name }), f = () => v.style.setProperty('--v', (v.value - lo) / (hi - lo) * 100 + '%'); v.oninput = () => { cfg()[key] = +v.value; f(); for (const b of B.values()) paint(b); save(); }; f(); return v; };
-  const setOffice = on => { cfg().office = on; push(); save(); }, isOffice = t => /(^|\.)(onenote\.com|office\.com|officeapps\.live\.com|onedrive\.live\.com|cloud\.microsoft|sharepoint\.com)$/.test(hostHere(t));
+  const setMove = on => { cfg().move = on; push(); save(); }, setOffice = on => { cfg().office = on; push(); save(); }, isOffice = t => /(^|\.)(onenote\.com|office\.com|officeapps\.live\.com|onedrive\.live\.com|cloud\.microsoft|sharepoint\.com)$/.test(hostHere(t));
   const switchTo = on => { cfg().on = on; push(); save(); };
   // t: also offers to leave this one site alone
   function controls(t) {
     const c = cfg(), web = t && B.get(t)?.info.mode !== 'search' && /^https?:/.test(t.url || ''), sw = (on, name, f) => h('button.sw' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': on, 'aria-label': name, onclick: e => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); f(v); } });
-    return h('div.bgset', {}, h('div.line', {}, h('span', {}, 'Background on websites'), sw(c.on, 'Background on websites', switchTo)), web && h('div.line', {}, h('span', {}, 'On ' + hostHere(t)), sw(!offHere(t), 'On this site', v => setOff(t, !v))), web && isOffice(t) && h('div.line', {}, h('span', {}, 'Microsoft apps'), sw(c.office, 'Background in Microsoft apps', setOffice)), h('div.line', {}, h('span', {}, 'Opacity'), slider('Opacity', 'amount', 5, 90)), h('div.line', {}, h('span', {}, 'Blur'), slider('Blur', 'blur', 0, 50)), h('div.line.tall', {}, h('span', {}, 'How much of the page'), seg(Object.keys(PANELS), c.much, n => { cfg().much = n; push(); save(); })));
+    return h('div.bgset', {}, h('div.line', {}, h('span', {}, 'Background on websites'), sw(c.on, 'Background on websites', switchTo)), h('div.line', {}, h('span', {}, 'Moving background'), sw(c.move, 'Moving background', setMove)), web && h('div.line', {}, h('span', {}, 'On ' + hostHere(t)), sw(!offHere(t), 'On this site', v => setOff(t, !v))), web && isOffice(t) && h('div.line', {}, h('span', {}, 'Microsoft apps'), sw(c.office, 'Background in Microsoft apps', setOffice)), h('div.line', {}, h('span', {}, 'Opacity'), slider('Opacity', 'amount', 5, 90)), h('div.line', {}, h('span', {}, 'Blur'), slider('Blur', 'blur', 0, 50)), h('div.line.tall', {}, h('span', {}, 'How much of the page'), seg(Object.keys(PANELS), c.much, n => { cfg().much = n; push(); save(); })));
   }
-  return { kick, told, left, show, message, drop, push, skin, cfg, mark, controls, all: B, switchTo, setOffice, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };
+  return { kick, told, left, show, message, drop, push, skin, cfg, mark, controls, all: B, switchTo, setMove, setOffice, setOff, slider, B, PANELS, seg: () => seg(Object.keys(PANELS), cfg().much, n => { cfg().much = n; push(); save(); }) };
 })();

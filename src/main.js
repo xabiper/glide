@@ -336,6 +336,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   let t; const saveBounds = () => { if (isPrivate || test) return; clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isFullScreen() && !quitting && !win.parting) writeJSON('window.json', { ...win.getNormalBounds(), max: win.isMaximized(), full: false }); }, 400); };
   // Full screen comes back after a restart or an update too. Not when only a video filled the screen, and closing down isn't leaving it.
   const saveFull = full => { if (full === true) return void setTimeout(saveFull, 600, 'yes'); /* a page says it filled the screen a moment later */ if (full && !win.isDestroyed() && !win.isFullScreen()) return; if (isPrivate || test || quitting || win.parting || win.isDestroyed()) return; if (full && pagesOf(wid).some(p => p.filled)) return; writeJSON('window.json', { ...readJSON('window.json', b), full: !!full }); };
+  for (const [n, on] of [['focus', true], ['blur', false]]) win.on(n, () => { if (!wc.isDestroyed()) wc.send('ev', { type: 'front', on }); }); // the window itself knows whether it is in front, also while you are clicking around in a website
   win.on('resize', saveBounds); win.on('move', saveBounds);
   win.on('enter-full-screen', () => { saveFull(true); wc.send('ev', { type: 'fullscreen', on: true }); });
   win.on('leave-full-screen', () => { saveFull(false); wc.send('ev', { type: 'fullscreen', on: false }); });
@@ -376,8 +377,10 @@ handle('settings', (s, v) => {
   if (!s.isPrivate && ['system', 'light', 'dark'].includes(v.theme)) nativeTheme.themeSource = v.theme;
 });
 // The theme showing through pages: which pages, and how. Pages ask as they start, so there is no flash of the old look.
+require('./page').look = () => [...shells.values()].some(s => s.skin?.pepper && !s.isPrivate) ? 'pepper' : '';
+let picked = null; const flowers = () => { if (!picked) try { picked = Object.fromEntries(['corner', 'vine', 'rose'].map(n => [n, 'data:image/webp;base64,' + fs.readFileSync(path.join(__dirname, `../ui/media/pepper-${n}.webp`)).toString('base64')])); } catch { picked = {}; } return picked.rose ? picked : null; }; // Pepper mode's roses, for Glide's search page
 const glassInfo = (wc, url) => {
-  const s = shellFor(wc.id), k = s?.skin; if (!k) return null; const site = siteOf(url); if (site) return settings.look === 'Glide' ? { mode: 'search', site, dark: k.dark, h: k.h, c: k.c, calm: k.calm, ask: !s.isPrivate } : null;
+  const s = shellFor(wc.id), k = s?.skin; if (!k) return null; const site = siteOf(url); if (site) return settings.look === 'Glide' ? { mode: 'search', site, dark: k.dark, h: k.h, c: k.c, calm: k.calm, ask: !s.isPrivate, flowers: k.pepper ? flowers() : null } : null;
   if (!k.bg) return null; let u; try { u = new URL(url); } catch { return null; } const ms = isOffice(u); if (ms && k.office && !signIn(url) && !k.off.includes(u.host)) return { mode: 'web', panels: k.panels, calm: k.calm, office: true }; return !/^https?:$/.test(u.protocol) || ms || WORK.test(u.hostname) && !lobby(u) || signIn(url) || k.off.includes(u.host) ? null : { mode: 'web', panels: k.panels, calm: k.calm };
 };
 // Editors are left alone, but the rest of those sites, like their home page and lists of files, is an ordinary website
@@ -392,7 +395,7 @@ const officeAll = async wc => {
 const glassAll = s => { for (const [id, sid] of guests) if (!s || sid === s.win.webContents.id) { const wc = webContents.fromId(id); wc?.send('glass'); officeAll(wc); } };
 ipcMain.on('glass', (e, url) => { e.returnValue = guests.has(e.sender.id) && e.senderFrame === e.sender.mainFrame ? glassInfo(e.sender, String(url)) : null; });
 ipcMain.on('glass-base', (e, c) => { if (guests.has(e.sender.id) && e.senderFrame === e.sender.mainFrame) e.sender.glassBase = Array.isArray(c) && c.length === 3 && c.every(v => v >= 0 && v <= 255) ? c : null; });
-handle('skin', (s, v) => { s.skin = { dark: !!v.dark, h: +v.h || 0, c: v.c === undefined ? 1 : +v.c || 0, calm: !!v.calm, bg: !!v.bg, office: v.office !== false, panels: Math.max(20, Math.min(100, +v.panels || 80)), off: Array.isArray(v.off) ? v.off.map(String) : [] }; glassAll(s); });
+handle('skin', (s, v) => { s.skin = { dark: !!v.dark, h: +v.h || 0, c: v.c === undefined ? 1 : +v.c || 0, calm: !!v.calm, bg: !!v.bg, office: v.office !== false, panels: Math.max(20, Math.min(100, +v.panels || 80)), off: Array.isArray(v.off) ? v.off.map(String) : [], pepper: v.pepper === true }; glassAll(s); });
 // A picture of a see-through page has holes in it. Fill them with the page's colour, so its words stay readable.
 const picture = async (wc, r) => {
   const i = r ? await wc.capturePage(r) : await wc.capturePage(), c = wc.glassBase; if (!c || i.isEmpty()) return i; const { width, height } = i.getSize(), k = Math.max(1, ...i.getScaleFactors()), b = i.toBitmap({ scaleFactor: k }), w = Math.round(width * k); if (b.length < w * 4) return i;
