@@ -1,6 +1,6 @@
 // The microphone, for Dot: one sentence at a time, or (wide) every sentence until it is told to stop. Runs in the same hidden page that hears tabs, which has no internet. The sound stays in memory and is dropped once read.
 window.mic = (() => {
-  const RATE = 16000, WAIT = 8 * RATE, MAX = 28 * RATE; let ctx, stream, buf = [], len = 0, still = 0, voiced = 0, floor = .006, on = false, turn = 0, wide = false, told = false, waiting = 0, early = null, busy = 0, jobs = 0;
+  const RATE = 16000, WAIT = 8 * RATE, MAX = 28 * RATE; let ctx, stream, buf = [], len = 0, still = 0, voiced = 0, floor = .006, on = false, turn = 0, wide = false, told = false, waiting = 0, early = null, busy = 0, jobs = 0, dead = 0;
   const say = m => window.listen.send({ ...m, mic: true }), rms = a => { let s = 0; for (const v of a) s += v * v; return Math.sqrt(s / a.length); };
   const close = () => { on = false; stream?.getTracks().forEach(t => t.stop()); stream = null; ctx?.close().catch(() => {}); ctx = null; };
   // Reads one piece: the words, and what kind of sound it was when the sound detector is there.
@@ -29,7 +29,10 @@ window.mic = (() => {
     if (voiced < .3 * RATE) { if (still > .7 * RATE) voiced = 0; while (!voiced && len > .8 * RATE && buf.length > 1) len -= buf.shift().length; return; }
     if (!told) { told = true; window.rouse(); say({ t: 'hearing' }); } peek(.3); if (still > pause() || len > 20 * RATE) hand();
   }
+  // A room is never perfectly silent. Only zeros means a switched off or wrong microphone, and that is worth saying once.
+  function alive(a) { if (dead < 0) return; if (a.some(v => v !== 0)) { dead = -1; return; } dead += a.length; if (dead > 4 * RATE) { dead = -1; say({ t: 'silent' }); } }
   function take(a) {
+    if (on) alive(a);
     if (on && wide) return takeWide(a); if (!on) return; const r = rms(a), loud = r > Math.max(.006, floor * 2.4); if (!loud) floor = Math.min(.05, floor * .92 + r * .08); say({ t: 'level', v: r }); buf.push(a); len += a.length; if (loud) { voiced += a.length; still = 0; early = null; sofar = null; } else still += a.length;
     if (voiced < .22 * RATE) { if (len >= WAIT) return end(); if (still > RATE) { voiced = 0; } while (len > 6 * RATE && buf.length > 5) { len -= buf[0].length; buf.shift(); quiet += a.length; } if (quiet + len > WAIT) end(); return; } // nothing said yet: keep only the last moments
     peek(.22); if (still > pause() || len > MAX) end();
@@ -38,7 +41,7 @@ window.mic = (() => {
   const api = {
     hint: '', nap: 45e3, // milliseconds of quiet before the model is let go
     async start(file, all) {
-      if (on) close(); wide = !!all; told = false; waiting = 0; early = null; buf = []; len = still = voiced = quiet = 0; floor = .006; on = true; const mine = ++turn; window.rouse(); later();
+      if (on) close(); wide = !!all; told = false; waiting = 0; early = null; buf = []; len = still = voiced = quiet = 0; floor = .006; dead = file ? -1 : 0; on = true; const mine = ++turn; window.rouse(); later();
       if (file) { const c = new OfflineAudioContext(1, RATE, RATE), a = (await c.decodeAudioData(await (await fetch(file)).arrayBuffer())).getChannelData(0); say({ t: 'on' }); for (let i = 0; i + 1600 <= a.length; i += 1600) take(a.slice(i, i + 1600)); for (let i = 0; i < (wide ? 15 : 100) && on; i++) take(new Float32Array(1600)); return true; } // tests
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (!on || mine !== turn) { s.getTracks().forEach(t => t.stop()); return false; } stream = s; s.getAudioTracks()[0].onended = () => { if (on && stream === s) { close(); say({ t: 'error', message: 'NotFoundError: the microphone went away' }); } };
       ctx = new AudioContext({ sampleRate: RATE }); await ctx.audioWorklet.addModule('/tap.js'); if (!on) return close(); const n = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' }); n.port.onmessage = e => take(e.data); ctx.createMediaStreamSource(s).connect(n); await ctx.resume(); say({ t: 'on' }); return true;

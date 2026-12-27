@@ -510,7 +510,7 @@ async function sitePop() {
     zaps > 0 && h('div.line', {}, h('span', {}, `${zaps} thing${zaps > 1 ? 's' : ''} zapped`), h('button.link', { onclick: () => { delete S.zaps[host]; save(); hidePop(); reload(); } }, 'Bring back')), perms, Smooth.row(t), Games.row(t), Cheats.cfg().on && Cheats.can(t) && h('div.line.lt', {}, h('span', {}, 'Cheats', h('small', {}, 'For games you play alone. Key: ' + Cheats.show())), h('button.link', { onclick: () => { hidePop(); Cheats.toggle(t); } }, t.ch?.el ? 'Close' : 'Open')), h('div.line', {}, h('span', {}, 'Memory'), mem, h('button.link', { onclick: () => Smooth.panel() }, 'All tabs')));
   glide.mem(t.wcId).then(m => mem.textContent = m ? m + ' MB' : '');
   const names = { 'media:audio': 'Microphone', 'media:video': 'Camera', 'media:audio+video': 'Camera and microphone', notifications: 'Notifications', midi: 'MIDI', 'clipboard-read': 'Clipboard' };
-  for (const p of await glide.sitePerms(origin)) perms.append(h('div.line', {}, h('span', {}, names[p.name] || p.name.replace('openExternal:', 'Open app: ')), h('small', {}, p.allow ? 'Allowed' : 'Blocked'), h('button.link', { onclick: e => { glide.forgetPerm(p.key); e.target.parentElement.remove(); } }, 'Reset')));
+  for (const p of await glide.sitePerms(origin, t.wcId)) perms.append(h('div.line', {}, h('span', {}, names[p.name] || p.name.replace('openExternal:', 'Open app: ')), h('small', {}, p.now ? 'Allowed for now' : p.allow ? 'Allowed' : 'Blocked'), h('button.link', { onclick: e => { glide.forgetPerm(p.key, t.wcId); e.target.parentElement.remove(); } }, 'Reset')));
 }
 const ZOOMS = [.25, .33, .5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 function zoom(d, quiet) { const t = target(); if (!live(t)) return; const z = t.wv.getZoomFactor(), i = ZOOMS.reduce((b, v, n) => Math.abs(v - z) < Math.abs(ZOOMS[b] - z) ? n : b, 0), n = d ? ZOOMS[clamp(i + d, 0, ZOOMS.length - 1)] : 1; t.wv.setZoomFactor(n); if (!quiet) toast(Math.round(n * 100) + '%', { ic: 'search', ms: 1000, key: 'zoom' }); }
@@ -667,7 +667,7 @@ function fromMain(m) {
   if (m.type === 'wheel') return Wheel.open(m.x, m.y); if (m.type === 'key') return Sound.key(m.code, m.up);
   if (m.type === 'load') return Smooth.load(m); if (m.type === 'cheats') return Cheats.heard(m); if (m.type === 'woke') { const w = [...T.values()].find(x => x.wcId === m.id); if (w?.nap === 'still') { w.nap = null; w.hard = 0; paintTab(w); } return; }
   if (m.type === 'blocked' && t) { t.blocked = m.count; if (t === target()) paintBar(); }
-  if (m.type === 'search') openTab(searchURL(m.text), { after: t }); if (m.type === 'permission') ask(m); if (m.type === 'download') onDownload(m); if (m.type === 'fullscreen') document.body.classList.toggle('fs', m.on);
+  if (m.type === 'search') openTab(searchURL(m.text), { after: t }); if (m.type === 'permission') ask(m); if (m.type === 'device-off') toast(`Your ${glide.win ? 'PC' : 'Mac'} is blocking the ${m.kind} for Glide`, { ic: m.kind === 'camera' ? 'video' : 'mic', ms: 12000, key: 'device', action: ['Open Settings', () => glide.deviceSettings(m.kind)] }); if (m.type === 'download') onDownload(m); if (m.type === 'fullscreen') document.body.classList.toggle('fs', m.on);
   if (m.type === 'popup-blocked') toast(`Pop-up blocked`, { ic: 'shield-check', action: ['Open', () => openTab(m.url)] });
 }
 glide.on(fromMain);

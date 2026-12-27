@@ -38,7 +38,7 @@ function look(k, now) { if (!DotLooks.L[k] || B.dataset.l === k) return; const l
 /* ---- what Glide says ---- */
 const ON = {
   look: m => look(m.v, m.now),
-  hello: m => { keyHint = m.key; feel('happy'); speak(`Hi${m.name ? ' ' + m.name : ''}! ${m.ears === 'word' ? 'Say “Dot” and' : m.ears === 'always' ? 'Just' : 'Click me and'} tell me what to do.`, true); },
+  hello: m => { keyHint = m.key; feel('happy'); speak(`Hi${m.name ? ' ' + m.name : ''}! ${m.muted ? 'I’m muted. Click the little microphone so I can hear you, or click me and' : m.ears === 'word' ? 'Say “Dot” and' : m.ears === 'always' ? 'Just' : 'Click me and'} tell me what to do.`, true); },
   ears: m => { const b = $('#mic'), off = m.mode === 'click'; if (off) delete B.dataset.hear; b.hidden = off; b.classList.toggle('muted', !!m.muted); b.title = m.muted ? 'Muted. Click to listen again' : m.mode === 'job' ? 'Listening while I work. Click to close the microphone' : 'Listening. Click to mute'; b.setAttribute('aria-label', b.title); }, hint: m => { if (yn.hidden) return; $('#hint').textContent = m.text; $('#hint').hidden = false; },
   mood: m => { if (m.v === 'idle' && (typing || mood === 'happy')) return; feel(m.v); }, eyes: m => { mouse = m; if (mood === 'sleep') feel('idle'); else if (mood === 'idle') { clearTimeout(dozing); dozing = setTimeout(() => mood === 'idle' && feel('sleep'), 9e4); } gaze(m.x, m.y); }, level: m => B.style.setProperty('--lv', clamp(Math.sqrt(m.v) * 2.6, 0, 1).toFixed(2)),
   voice: m => { aloud = m.on; if (!m.on) { me.classList.remove('flap'); me.style.removeProperty('--mv'); if (done && !typing) leave(); } }, mouth: m => { if (!aloud) return; me.classList.toggle('flap', m.v > .1); me.style.setProperty('--mv', (.55 + Math.min(1, m.v) * .75).toFixed(2)); },

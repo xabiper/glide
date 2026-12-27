@@ -54,7 +54,7 @@ async function appear() {
   if (ui && !ui.isDestroyed()) return; ui = new BrowserWindow({ width: W, height: TALL, show: false, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, acceptFirstMouse: true, alwaysOnTop: true, title: 'Dot', ...(MAC ? { type: 'panel' } : {}), webPreferences: { preload: path.join(__dirname, 'dot-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, partition: 'glide-dot', backgroundThrottling: false } });
   ui.setAlwaysOnTop(true, 'screen-saver'); if (MAC) ui.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true }); ui.setIgnoreMouseEvents(true, { forward: true }); if (TEST) ui.webContents.setAudioMuted(true);
   ui.webContents.on('will-navigate', e => e.preventDefault()); ui.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); const me = ui; ui.on('closed', () => { if (ui === me) ui = null; clearInterval(eyes); clearInterval(fly); }); at = null; seen = ''; hover = false;
-  try { await openPage(me, path.join(__dirname, '../ui/dot.html')); } catch (e) { if (ui !== me) return; ui = null; if (!me.isDestroyed()) me.destroy(); throw e; } if (ui !== me) return; put(rest()); show({ k: 'look', v: LOOKS[set.look] ? set.look : 'dot' }); ui.showInactive(); show({ k: 'hello', key: KEYNAME, name: host.name(), ears: set.muted ? 'click' : mode() }); look();
+  try { await openPage(me, path.join(__dirname, '../ui/dot.html')); } catch (e) { if (ui !== me) return; ui = null; if (!me.isDestroyed()) me.destroy(); throw e; } if (ui !== me) return; put(rest()); show({ k: 'look', v: LOOKS[set.look] ? set.look : 'dot' }); ui.showInactive(); show({ k: 'hello', key: KEYNAME, name: host.name(), ears: mode(), muted: mode() !== 'click' && !!set.muted }); look();
 }
 const vanish = () => { const w = ui; ui = null; if (w && !w.isDestroyed()) w.destroy(); };
 
@@ -309,6 +309,10 @@ let over = false; const itself = t => over && E.same(t, spoken.map(s => s.text).
 
 /* ---------- its ears ---------- */
 let ear = null;
+// The computer's own switch for the microphone. ask: may show the computer's question. ok: only looks.
+const gate = { ask: async () => TEST ? true : MAC ? systemPreferences.askForMediaAccess('microphone').catch(() => false) : WIN ? systemPreferences.getMediaAccessStatus('microphone') !== 'denied' : true, ok: () => TEST || !MAC && !WIN || (MAC ? systemPreferences.getMediaAccessStatus('microphone') === 'granted' : systemPreferences.getMediaAccessStatus('microphone') !== 'denied') };
+let hoping = null; // when it was refused, it looks now and then whether that has changed, so nobody has to switch Dot off and on
+const hope = () => { clearInterval(hoping); hoping = setInterval(() => { if (!set.on || !ui) return clearInterval(hoping); if (!gate.ok()) return; clearInterval(hoping); tries = 0; mood('happy'); show({ k: 'say', text: `I can hear you now! ${mode() === 'click' ? 'Click me and talk.' : mode() === 'word' ? 'Say “Dot” and tell me what to do.' : 'Just tell me what to do.'}`, end: true }); ears(); }, 1500); };
 // How it listens (Settings): 'click' one sentence after a click, 'word' when someone says Dot, 'always' to everything said near it. The last two keep the microphone open.
 const LETTER = /[\p{L}\p{N}]/u, CALL = /^\W*(?:(?:(?:hey|hi|ok|okay|yo|hello|so|um|and)\W+)*(?:dot|dott|dodd)|(?:hey|hi|ok|okay|yo|hello)\W+(?:dots|doc|dut|dough|dart))\b(?!\W?(?:com|org|net|io)\b)[\s,.:;!?-]*/i, HALT = /^\W*(?:please\W+)?(?:stop|cancel|never ?mind|hold on|wait|enough|shut up|that'?s enough)\b/i, NOISE = /^\W*(?:you|thank you(?: (?:so|very) much)?|thanks(?: for watching)?|bye(?:[- ]bye)?|ok(?:ay)?|yeah|yes|no|oh|uh|um|hm+|mm+|ah|so|well|right|the)\W*$/i;
 const mode = () => ['word', 'always'].includes(set.ears) ? set.ears : 'click', many = t => (t.match(/\S+/g) || []).length;
@@ -322,7 +326,7 @@ async function ears() { // opens or closes the microphone to match the settings
   listen.mic.start(m => { if (wide !== me) return;
     if (m.t === 'getting') show({ k: 'step', text: `Learning to hear: ${Math.round(m.v * 100)}%` }); if (m.t === 'on') { me.on = true; tries = 0; if (!job && !asking) show({ k: 'step', text: '' }); }
     if (m.t === 'hearing' || m.t === 'nothing' || m.t === 'text') show({ k: 'perk', on: m.t === 'hearing' && !!job }); if (m.t === 'hearing') { over = speaking; began = Date.now(); if (Date.now() < attend || mode() === 'always') warm(); if (Date.now() < attend) attention(2e4); else if (mode() === 'always' && !job && !asking) mood('listen'); } if (m.t === 'level') show({ k: 'level', v: m.v }); if (m.t === 'nothing') rested(); if (m.t === 'text') overheard(m);
-    if (m.t === 'error') { wide = null; if (++tries < 4) setTimeout(() => ears(), 4000 * tries); else if (mode() !== 'click') { mood('oops'); show({ k: 'say', text: 'I can’t reach a microphone. You can type to me instead.', end: true }); } } }, true);
+    if (m.t === 'error') { wide = null; if (++tries < 4) setTimeout(() => ears(), 4000 * tries); else if (mode() !== 'click') { mood('oops'); show({ k: 'say', text: 'I can’t reach a microphone. You can type to me instead.', end: true }); } } if (m.t === 'silent') deaf(); }, true);
 }
 const rested = () => { if (Date.now() >= attend && !job && !asking) mood('idle'); };
 function attention(ms = 9000, soft) { // the next thing they say is for Dot
@@ -343,9 +347,9 @@ function overheard(said) { // decides whether something it heard was meant for i
 }
 function hush() { const e = ear; ear = null; listen.mic.stop(); if (e) mood(job ? 'think' : 'idle'); show({ k: 'ear', on: false }); }
 async function mayHear() {
-  if (MAC && !TEST && !await systemPreferences.askForMediaAccess('microphone').catch(() => false)) { hush(); mood('oops'); show({ k: 'say', text: 'I can’t hear you yet. Switch on the microphone for Glide in System Settings, or type to me instead.', end: true, type: true }); return false; }
-  if (WIN && systemPreferences.getMediaAccessStatus('microphone') === 'denied') { hush(); mood('oops'); show({ k: 'say', text: 'I can’t hear you yet. In Windows Settings, open Privacy, then Microphone, and switch it on. Or type to me instead.', end: true, type: true }); return false; }
-  return true;
+  if (await gate.ask()) return true; hope();
+  if (!WIN) { hush(); mood('oops'); show({ k: 'say', text: 'I can’t hear you yet. Switch on the microphone for Glide in System Settings, or type to me instead.', end: true, type: true }); return false; }
+  hush(); mood('oops'); show({ k: 'say', text: 'I can’t hear you yet. In Windows Settings, open Privacy, then Microphone, and switch it on. Or type to me instead.', end: true, type: true }); return false;
 }
 async function hear() {
   quiet();
@@ -353,10 +357,11 @@ async function hear() {
   if (ear) return ear.on ? listen.mic.enough() : hush(); const me = ear = { on: false }; mood('listen'); show({ k: 'ear', on: true }); if (!await mayHear()) return;
   if (ear !== me) return; warm();
   listen.mic.start(m => { if (ear !== me) return;
-    if (m.t === 'getting') show({ k: 'step', text: `Learning to hear: ${Math.round(m.v * 100)}%` }); if (m.t === 'on') { me.on = true; show({ k: 'step', text: '' }); } if (m.t === 'level') show({ k: 'level', v: m.v }); if (m.t === 'thinking') { mood('think'); show({ k: 'ear', on: false }); }
+    if (m.t === 'getting') show({ k: 'step', text: `Learning to hear: ${Math.round(m.v * 100)}%` }); if (m.t === 'on') { me.on = true; show({ k: 'step', text: '' }); } if (m.t === 'level') show({ k: 'level', v: m.v }); if (m.t === 'silent') deaf(); if (m.t === 'thinking') { mood('think'); show({ k: 'ear', on: false }); }
     if (m.t === 'text') { ear = null; show({ k: 'ear', on: false }); const h = E.mean(m.text, m.tags); if (h.sound) return void begin('', E.told(h), E.shown(h)); if (!LETTER.test(h.text)) return nothing(); begin(h.text, E.told(h)); } if (m.t === 'nothing') { ear = null; show({ k: 'ear', on: false }); nothing(); }
     if (m.t === 'error') { ear = null; show({ k: 'ear', on: false }); mood('oops'); show({ k: 'say', text: /NotAllowed|NotFound/i.test(m.message) ? 'I can’t reach a microphone. You can type to me instead.' : 'My ears aren’t working right now. You can type to me instead.', end: true, type: true }); } });
 }
+const deaf = () => { mood('oops'); show({ k: 'say', text: `Your microphone is on, but not a single sound comes out of it. Check which one is picked in your ${MAC ? 'Mac' : 'PC'}’s sound settings.`, end: true }); };
 const nothing = () => { mood(job ? 'think' : 'idle'); if (!job) show({ k: 'say', text: 'I didn’t catch that. Click me and try again.', end: true }); };
 
 /* ---------- its own settings, in a small window right next to it ---------- */
@@ -372,7 +377,7 @@ ipcMain.handle('dot-panel', (e, op, a) => { if (!panel || panel.isDestroyed() ||
 
 /* ---------- switching it on and off ---------- */
 const FROM = {
-  tap: () => asking ? hear() : job && !ear ? stop() : hear(), text: async m => { if (WIN) await lent; begin(String(m.text).slice(0, 4000)); }, hush: () => quiet(), stop: () => stop(), answer: m => { if (asking?.id === m.id) asking.done(!!m.ok); }, settings: () => panel ? shut() : openPanel(), mute: () => { if (mode() === 'click') { if (job) job.deaf = true; hold = 0; return void ears(); } set.muted = !set.muted; writeJSON('dot.json', set); tries = 0; ears(); },
+  tap: () => asking ? hear() : job && !ear ? stop() : hear(), text: async m => { if (WIN) await lent; begin(String(m.text).slice(0, 4000)); }, hush: () => quiet(), stop: () => stop(), answer: m => { if (asking?.id === m.id) asking.done(!!m.ok); }, settings: () => panel ? shut() : openPanel(), mute: () => { if (mode() === 'click') { if (job) job.deaf = true; hold = 0; return void ears(); } module.exports.mute(!set.muted).then(i => host.changed(i)); },
   over: m => { hover = !!m.on; solid(); if (hover) warm(); }, typing: m => { if (!ui || ui.isDestroyed()) return; if (!WIN) { ui.setFocusable(!!m.on); if (m.on) ui.focus(); else ui.blur(); return; } lent = lend(!!m.on); },
   drag: m => { if (!at || !Number.isFinite(m.dx) || !Number.isFinite(m.dy)) return; shut(); clearInterval(fly); const a = area({ x: Math.round(at.x + m.dx), y: Math.round(at.y + m.dy) }); put({ x: Math.max(a.x + 34, Math.min(a.x + a.width - 34, at.x + m.dx)), y: Math.max(a.y + 34, Math.min(a.y + a.height - 60, at.y + m.dy)) }); }, dropped: () => { if (at && !job) { set.home = { x: Math.round(at.x), y: Math.round(at.y) }; writeJSON('dot.json', set); } },
 };
@@ -388,10 +393,11 @@ module.exports = {
   start() { app.on('will-quit', () => { globalShortcut.unregisterAll(); stopBrain(); H?.kill(); }); for (const [e, v] of [['lock-screen', true], ['suspend', true], ['unlock-screen', false], ['resume', false]]) powerMonitor.on(e, () => { locked = v; tries = 0; if (v) quiet(); ears(); }); /* nobody is there: no listening */ screen.on('display-metrics-changed', () => { if (ui && !job) put(rest()); }); wake().catch(e => console.error('dot', e.message)); },
   get up() { return !!ui; }, has: MAC || WIN || TEST,
   // Everything Settings and the little window may ask for, checked in one place.
-  async op(op, a) { return op === 'info' ? this.info() : op === 'turn' ? this.turn(!!a) : op === 'allow' && /^(access|screen|mic)$/.test(a) ? this.allow(a) : op === 'ears' && /^(click|word|always)$/.test(a) ? this.ears(a) : op === 'sharp' ? this.sharp(!!a) : op === 'voice' && /^(off|get|gone|[FM][1-5])$/.test(a) ? this.voice(a) : op === 'loud' && a >= .1 && a <= 1.5 ? this.loud(+a) : op === 'look' && Object.hasOwn(LOOKS, a) ? this.look(a) : op === 'home' ? this.home() : op === 'mode' && rules.MODES.includes(a) ? this.mode(a) : op === 'custom' && rules.GROUPS.includes(a?.what) ? this.custom(a.what, !!a.on) : op === 'pace' && /^(fast|careful)$/.test(a) ? this.pace(a) : op === 'along' ? this.along(!!a) : null; },
+  async op(op, a) { return op === 'info' ? this.info() : op === 'turn' ? this.turn(!!a) : op === 'allow' && /^(access|screen|mic)$/.test(a) ? this.allow(a) : op === 'ears' && /^(click|word|always)$/.test(a) ? this.ears(a) : op === 'sharp' ? this.sharp(!!a) : op === 'voice' && /^(off|get|gone|[FM][1-5])$/.test(a) ? this.voice(a) : op === 'loud' && a >= .1 && a <= 1.5 ? this.loud(+a) : op === 'look' && Object.hasOwn(LOOKS, a) ? this.look(a) : op === 'home' ? this.home() : op === 'mode' && rules.MODES.includes(a) ? this.mode(a) : op === 'custom' && rules.GROUPS.includes(a?.what) ? this.custom(a.what, !!a.on) : op === 'pace' && /^(fast|careful)$/.test(a) ? this.pace(a) : op === 'along' ? this.along(!!a) : op === 'mute' ? this.mute(!!a) : null; },
   mode(m) { set.mode = m; if (m === 'safe') { trusted.clear(); trusted.add(FILES); } writeJSON('dot.json', set); return this.info(); }, custom(g, on) { set.custom = { ...set.custom, [g]: on }; writeJSON('dot.json', set); return this.info(); }, pace(p) { set.pace = p; writeJSON('dot.json', set); return this.info(); },
-  info: async () => MAC || WIN || TEST ? { can: !!HAND() && fs.existsSync(HAND()), on: set.on, mode: rules.MODES.includes(set.mode) ? set.mode : 'medium', custom: Object.fromEntries(rules.GROUPS.map(g => [g, set.custom?.[g] !== false])), pace: set.pace, ears: mode(), along: set.along !== false, look: LOOKS[set.look] ? set.look : 'dot', muted: !!set.muted, sharp: about('ears'), speech: { ...about('voice'), voice: E.VOICES[set.voice] ? set.voice : 'off', loud: set.loud ?? 1, voices: E.VOICES }, brain: A.ready('claude') || A.ready('codex'), ...await access() } : { can: false },
-  async turn(on) { set.on = !!on; writeJSON('dot.json', set); if (on) await wake(); else sleep(); return this.info(); },
+  info: async () => MAC || WIN || TEST ? { can: !!HAND() && fs.existsSync(HAND()), on: set.on, mode: rules.MODES.includes(set.mode) ? set.mode : 'medium', custom: Object.fromEntries(rules.GROUPS.map(g => [g, set.custom?.[g] !== false])), pace: set.pace, ears: mode(), along: set.along !== false, look: LOOKS[set.look] ? set.look : 'dot', muted: mode() !== 'click' && !!set.muted, sharp: about('ears'), speech: { ...about('voice'), voice: E.VOICES[set.voice] ? set.voice : 'off', loud: set.loud ?? 1, voices: E.VOICES }, brain: A.ready('claude') || A.ready('codex'), ...await access() } : { can: false },
+  mute(m) { set.muted = m; writeJSON('dot.json', set); tries = 0; ears(); if (!job && !asking) show({ k: 'say', text: m ? 'I’m muted now. Click the little microphone when you want me to listen again.' : 'I’m listening again!', end: true }); return this.info(); },
+  async turn(on) { set.on = !!on; if (on) set.muted = false; /* switching it on means they want to talk to it */ writeJSON('dot.json', set); if (on) await wake(); else sleep(); return this.info(); },
   async allow(what) { if (WIN) { if (what === 'mic') shell.openExternal('ms-settings:privacy-microphone'); return this.info(); } if (what === 'mic') { if (systemPreferences.getMediaAccessStatus('microphone') === 'not-determined') await systemPreferences.askForMediaAccess('microphone').catch(() => false); else shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'); return this.info(); } await raw('ask', { what }, 8000); if (!(await access())[what]) shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${what === 'screen' ? 'ScreenCapture' : 'Accessibility'}`); return this.info(); },
   ears(how) { set.ears = how; set.muted = false; tries = 0; writeJSON('dot.json', set); if (wide && how === 'click' || !wide) ears(); else { badge(); rested(); } return this.info(); },
   // Sharper hearing and the voices are big downloads, so they only come when someone asks for them here.
@@ -401,5 +407,5 @@ module.exports = {
   look(k) { dress(k); return this.info(); },
   loud(v) { set.loud = v; writeJSON('dot.json', set); quiet(); aloud('[normal] Is this loud enough?'); return this.info(); },
   home() { set.home = null; writeJSON('dot.json', set); back(); },
-  test: { overheard, set, lock: v => { locked = v; return ears(); }, raw, begin, hear, show, mood, near, back, tell, state: () => ({ paused: !!job?.paused, job: !!job, steps: job?.steps || 0, asking: asking?.id || 0, ear: !!ear, wide: !!wide, speaking, spoken: spoken.map(s => s.text), attend: Date.now() < attend, at, trusted: [...trusted] }), T, sight, change, openPanel, shut, get panel() { return panel; }, get win() { return ui; } },
+  test: { overheard, set, gate, lock: v => { locked = v; return ears(); }, raw, begin, hear, show, mood, near, back, tell, state: () => ({ paused: !!job?.paused, job: !!job, steps: job?.steps || 0, asking: asking?.id || 0, ear: !!ear, wide: !!wide, speaking, spoken: spoken.map(s => s.text), attend: Date.now() < attend, at, trusted: [...trusted] }), T, sight, change, openPanel, shut, get panel() { return panel; }, get win() { return ui; } },
 };

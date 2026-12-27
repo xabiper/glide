@@ -1,9 +1,13 @@
 'use strict';
 // Runs isolated inside each page. Two jobs: notice sideways two-finger swipes the page itself doesn't use, and let the theme show through.
-const { ipcRenderer, webFrame } = require('electron');
+const { ipcRenderer, webFrame, contextBridge } = require('electron');
 // A page can compare its own size with the window's to guess that developer tools are open beside it. Glide's sidebar looks just like that, and Discord then hides your sign-in, which was lost
 // when Glide closed. The part of the window a page has is all the window there is for it, so that is what it gets told.
 if (process.isMainFrame && /^https?:$/.test(location.protocol)) webFrame.executeJavaScript(`for(const [k,i] of [['outerWidth','innerWidth'],['outerHeight','innerHeight']])try{Object.defineProperty(window,k,{get:()=>window[i],set(){},configurable:true,enumerable:true})}catch{}`).catch(() => {});
+// "Not asked yet" about the microphone and the camera reads as that, and not as blocked. Otherwise pages like Discord give up before they ever ask.
+if (process.isMainFrame && /^https?:$/.test(location.protocol)) try { contextBridge.executeInMainWorld({ args: [n => ipcRenderer.sendSync('may', n)], func: may => {
+  if (!window.Permissions) return; const P = Permissions.prototype; P.query = new Proxy(P.query, { apply: (f, me, a) => { const r = Reflect.apply(f, me, a), n = a[0]?.name; return n !== 'microphone' && n !== 'camera' ? r : r.then(s => { const real = Object.getOwnPropertyDescriptor(PermissionStatus.prototype, 'state').get; Object.defineProperty(s, 'state', { configurable: true, enumerable: true, get: () => { const v = real.call(s); return v === 'denied' ? may(n) : v; } }); return s; }); } });
+} }); } catch { /* the page keeps what it had */ }
 let sum = 0, timer = null, blocked = false;
 const canScroll = (el, dx) => {
   for (; el && el.nodeType === 1; el = el.parentElement || el.getRootNode()?.host) {

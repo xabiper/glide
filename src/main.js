@@ -94,6 +94,14 @@ function permKey(origin, permission, details) {
   return origin + '|' + k;
 }
 
+// What was answered before: true, false, or undefined when nobody has been asked. `once` holds the answers without Remember.
+const once = new Map();
+function said(origin, name, id, isPrivate) {
+  if (once.get(id)?.has(origin + '|' + name)) return true; if (isPrivate) return undefined; const own = perms[origin + '|' + name]; if (own !== undefined || !/^media:(audio|video)$/.test(name)) return own;
+  return perms[origin + '|media:audio+video']; // answered for both at the same time
+}
+const device = async kind => process.platform === 'darwin' ? systemPreferences.askForMediaAccess(kind).catch(() => false) : process.platform === 'win32' ? systemPreferences.getMediaAccessStatus(kind) !== 'denied' : true;
+
 function prepareSession(partition, isPrivate) {
   const ses = session.fromPartition(partition);
   if (prepared.has(partition)) return ses;
@@ -123,28 +131,27 @@ function prepareSession(partition, isPrivate) {
     if (!ASKABLE.has(permission)) return cb(false);
     if (permission === 'openExternal' && (!details.externalURL || BAD_SCHEMES.test(details.externalURL))) return cb(false);
     let origin; try { origin = new URL(details.requestingUrl || wc.getURL()).origin; } catch { return cb(false); }
-    const key = permKey(origin, permission, details);
-    if (!isPrivate && key in perms) return cb(perms[key]);
+    const key = permKey(origin, permission, details), names = permission === 'media' && details.mediaTypes?.length ? details.mediaTypes.map(t => 'media:' + t) : [key.slice(origin.length + 1)], known = names.map(n => said(origin, n, wc.id, isPrivate));
+    const yes = async () => { // the computer has its own switch for the microphone and the camera, and that one can say no too
+      if (permission === 'media') for (const t of details.mediaTypes || []) { const kind = t === 'video' ? 'camera' : 'microphone'; if (!await device(kind)) { tell(wc.id, { type: 'device-off', kind }); return false; } }
+      return true;
+    };
+    if (known.includes(false)) return cb(false); if (known.every(v => v === true)) return void yes().then(cb);
     const sh = shellFor(wc.id);
     if (!sh) return cb(false);
     const id = ++permSeq;
     pendingPerms.set(id, async (allow, remember) => {
-      if (allow && permission === 'media' && process.platform === 'darwin') {
-        for (const t of details.mediaTypes || []) {
-          const kind = t === 'video' ? 'camera' : 'microphone';
-          if (!await systemPreferences.askForMediaAccess(kind).catch(() => false)) allow = false;
-        }
-      }
       if (remember && !isPrivate) { perms[key] = allow; writeJSON('permissions.json', perms); }
-      cb(allow);
+      else if (allow) { if (!once.has(wc.id)) once.set(wc.id, new Set()); for (const n of names) once.get(wc.id).add(origin + '|' + n); } // good until this tab goes somewhere else
+      cb(allow && await yes());
     });
     tell(wc.id, { type: 'permission', id, permission, origin, media: details.mediaTypes || [], external: details.externalURL || '' });
   });
-  ses.setPermissionCheckHandler((_wc, permission, origin) => {
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => {
     if (AUTO_ALLOW.has(permission)) return true;
     if (!ASKABLE.has(permission)) return false;
-    const o = (origin || '').replace(/\/$/, '');
-    return Object.keys(perms).some(k => perms[k] && k.startsWith(o + '|' + permission));
+    const o = (origin || '').replace(/\/$/, ''), kinds = permission !== 'media' ? [permission] : /^(audio|video)$/.test(details?.mediaType) ? ['media:' + details.mediaType] : ['media:audio', 'media:video'];
+    return kinds.some(k => said(o, k, wc?.id, isPrivate) === true);
   });
 
   ses.on('will-download', (_e, item, wc) => {
@@ -217,8 +224,8 @@ function wirePage(wc, shellId) {
   wc.on('input-event', (_e, input) => { if (/mouseDown|mouseUp|rawKeyDown|keyDown|gestureTap/i.test(input.type)) lastInput.set(id, Date.now()); });
   wc.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && (i.key?.length === 1 || i.key === 'Backspace')) typed.add(id); });
   wc.on('will-prevent-unload', e => e.preventDefault());
-  wc.on('destroyed', () => { dressers.delete(id); typed.delete(id); entered.delete(id); names.delete(id); guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
-  wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) { typed.delete(id); blockedCount.set(id, 0); flushBlocked(id); } });
+  wc.on('destroyed', () => { once.delete(id); dressers.delete(id); typed.delete(id); entered.delete(id); names.delete(id); guests.delete(id); lastInput.delete(id); blockedCount.delete(id); });
+  wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) { try { const o = new URL(d.url).origin + '|'; for (const k of once.get(id) || []) if (!k.startsWith(o)) once.get(id).delete(k); } catch { once.delete(id); } typed.delete(id); blockedCount.set(id, 0); flushBlocked(id); } });
   wc.on('will-navigate', (e) => { if (/^(file|javascript):/i.test(e.url)) e.preventDefault(); });
   let ms = 0; const office = () => { clearTimeout(ms); ms = setTimeout(() => { officeAll(wc); setTimeout(() => officeAll(wc), 2500); }, 200); }; wc.on('did-frame-navigate', (_e, _u, _c, _s, main) => { if (!main) office(); }); wc.on('did-frame-finish-load', (_e, main) => { if (!main) office(); });
   wc.on('dom-ready', () => {
@@ -462,8 +469,11 @@ handle('smooth', (s, op, a, b) => { const wc = ['freeze', 'wake', 'game', 'px'].
 cheats.start((id, m) => { const w = shells.get(guests.get(id))?.win; if (w && !w.isDestroyed()) w.webContents.send('ev', m); });
 handle('cheats', (s, op, id, a, b, c) => { if (op === 'front') return s.win.webContents.executeJavaScript(`document.documentElement.requestFullscreen().then(()=>true,()=>false)`, true); /* only right after a page filled the screen itself */ const wc = pageOf(s, id), f = Object.hasOwn(cheats.ops, op) && cheats.ops[op]; return wc && f && !music.isPlayer(wc) && /^https?:/.test(wc.getURL()) ? f(wc, a, b, c) : null; });
 handle('permission', (_s, id, allow, remember) => { const f = pendingPerms.get(id); pendingPerms.delete(id); f?.(!!allow, !!remember); });
-handle('sitePerms', (_s, origin) => Object.keys(perms).filter(k => k.startsWith(origin + '|')).map(k => ({ key: k, name: k.split('|')[1], allow: perms[k] })));
-handle('forgetPerm', (_s, key) => { delete perms[key]; writeJSON('permissions.json', perms); });
+handle('sitePerms', (_s, origin, id) => [...Object.keys(perms).filter(k => k.startsWith(origin + '|')).map(k => ({ key: k, name: k.split('|')[1], allow: perms[k] })), ...[...once.get(id) || []].filter(k => k.startsWith(origin + '|') && !(k in perms)).map(k => ({ key: k, name: k.split('|')[1], allow: true, now: true }))]);
+handle('forgetPerm', (_s, key, id) => { once.get(id)?.delete(key); if (key in perms) { delete perms[key]; writeJSON('permissions.json', perms); } });
+handle('deviceSettings', (_s, kind) => { const cam = kind === 'camera'; if (process.platform === 'darwin') shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_' + (cam ? 'Camera' : 'Microphone')); if (process.platform === 'win32') shell.openExternal('ms-settings:privacy-' + (cam ? 'webcam' : 'microphone')); });
+// Electron only knows yes and no, so a page that looks before it asks would read "blocked" for something nobody was asked about, and never ask. guest.js puts that right with this.
+ipcMain.on('may', (e, name) => { let v; try { if (guests.has(e.sender.id) && e.senderFrame === e.sender.mainFrame) v = said(new URL(e.senderFrame.url).origin, name === 'camera' ? 'media:video' : 'media:audio', e.sender.id, !!shellFor(e.sender.id)?.isPrivate); } catch { /* it just left */ } e.returnValue = v === undefined ? 'prompt' : v ? 'granted' : 'denied'; });
 handle('devtools', (s, id) => { const wc = guestOf(s, id); if (wc) wc.isDevToolsOpened() ? wc.closeDevTools() : wc.openDevTools({ mode: 'detach' }); });
 handle('print', (s, id) => guestOf(s, id)?.print());
 /* ---------- passwords (see vault.js) ---------- */

@@ -25,7 +25,12 @@ module.exports = async ({ js, ok, wait, shot }) => {
 
   await tapMic(); ok('muted: the microphone is closed', !mic && !X.state().wide); ok('and it shows', await ui(`document.querySelector('#mic').classList.contains('muted')`)); await pic('muted');
   await X.hear(); await wait(80); ok('a click still hears one sentence', mic && !mic.wide); mic.on({ t: 'nothing' }); await wait(60); mic = null;
-  await D.turn(false); await D.turn(true); await wait(400); await watch(); ok('stays muted after a restart', !mic); await tapMic(); ok('and opens again with a click', mic?.wide);
+  ok('Settings says that it is muted', await until(() => js(`!!$('#prefs .dotmuted .btn')`), 3000)); await shot('muted'); await js(`($('#prefs .dotmuted .btn').click(),1)`); await wait(300); ok('and unmutes it', mic?.wide && !await js(`!!$('#prefs .dotmuted')`));
+  await tapMic(); await wait(100); ok('the little microphone mutes again, and Dot says so', !mic && await until(async () => /muted/.test(await at('#say')), 3000)); await tapMic(); ok('and opens it again', mic?.wide);
+  await tapMic(); await D.turn(false); await D.turn(true); await wait(400); await watch(); ok('switching Dot on always unmutes it', mic?.wide);
+  const { ask, ok: fine } = X.gate; X.gate.ask = async () => false; X.gate.ok = () => false; await D.turn(false); await D.turn(true); ok('refused by the computer: Dot says so', !mic && await until(async () => /can’t hear you yet/.test(await at('#say')), 6000));
+  X.gate.ask = ask; X.gate.ok = fine; ok('allowed later: it starts listening by itself', await until(() => mic?.wide, 5000)); await wait(300); await watch();
+  mic.on({ t: 'silent' }); ok('a dead microphone gets mentioned', await until(async () => /not a single sound/.test(await at('#say')), 6000)); await wait(200);
   powerMonitor.emit('lock-screen'); await wait(100); ok('a locked screen closes it', !mic); powerMonitor.emit('unlock-screen'); await wait(150); ok('unlocking opens it', mic?.wide);
   mic.on({ t: 'error', message: 'NotFoundError' }); mic = null; ok('comes back when the microphone does', await until(() => mic?.wide, 7000));
 

@@ -55,7 +55,7 @@ jobs:
             node test/all.mjs ai ai2 stay hands || ok=1
             node test/all.mjs pics || ok=1
             node test/all.mjs clip || ok=1
-            node test/all.mjs drag drag2 scroll nap accounts choose || ok=1
+            node test/all.mjs drag drag2 scroll nap accounts choose mics || ok=1
             LIMIT=200 node test/all.mjs smooth smooth2 || ok=1
             LIMIT=200 node test/all.mjs games games2 || ok=1
             LIMIT=200 node test/all.mjs cheats cheats2 cheats3 || ok=1
