@@ -23,7 +23,7 @@ const Petals = (() => {
     raf = 0; const { gl } = G; G.to(null); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     for (let i = live.length - 1; i >= 0; i--) if ((now - live[i].t0) / 1000 > live[i].len) drop(live.splice(i, 1)[0]);
     for (const f of live) { const t = Math.max(0, (now - f.t0) / 1000); if (f.tex && t < SWEEP * 1.6 + .3) { P.page.use({ img: f.tex, cells: f.cells, box: f.box, res: [W, H], n: f.grid, t, cell: CELL }); gl.bindVertexArray(G.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); } P.petal.use({ atlas, img: f.tex || atlas, box: f.box || [0, 0, 1, 1], res: [W, H], t, mode: f.tex ? 0 : 1 }); gl.bindVertexArray(f.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.n); }
-    gl.bindVertexArray(null); gl.disable(gl.BLEND); if (live.length) raf = requestAnimationFrame(frame); else { gl.clear(gl.COLOR_BUFFER_BIT); cv.style.display = 'none'; }
+    gl.bindVertexArray(null); gl.disable(gl.BLEND); if (live.length) raf = requestAnimationFrame(frame); else { cv.style.display = 'none'; cv.width = cv.height = 1; }
   }
   const R = Math.random;
   return {

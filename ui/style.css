@@ -105,7 +105,9 @@ body.fs #side header { padding-left: 10px; }
 #space-dots svg { width: 15px; height: 15px; } #space-dots button:hover { color: var(--ink); transform: translateY(-2px); } #space-dots button.on { color: var(--accent); background: var(--fill); } #space-dots button.drop { background: var(--accent); color: var(--on-accent); transform: scale(1.25); }
 #grip { position: absolute; right: -3px; top: 0; bottom: 0; width: 7px; cursor: col-resize; }
 body.collapsed #side { transform: translateX(calc(-100% - 12px)); left: 8px; top: 8px; bottom: 8px; border-radius: 14px; background: var(--card); backdrop-filter: blur(40px) saturate(1.6); box-shadow: var(--sh2); }
-body.collapsed.reveal #side { transform: none; } body.collapsed #grip { display: none; }
+body.collapsed.reveal #side { transform: none; }
+/* The part you hold to move the window is worked out once, where the sidebar is at that moment. It used to stay behind, invisible, on top of the page after the sidebar slid away, and clicks there did nothing. So it only counts while the sidebar stands still */
+body.collapsed:not(.settled) #side header { -webkit-app-region: no-drag; } body.collapsed #grip { display: none; }
 #edge { position: fixed; left: 0; top: 0; bottom: 0; width: 8px; z-index: 9; display: none; } body.collapsed #edge { display: block; }
 #playing { flex: none; margin: 0 10px; display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--soft), margin .45s var(--soft); } #playing.on { grid-template-rows: 1fr; margin-bottom: 4px; }
 #playing > div { overflow: hidden; min-height: 0; } .np { display: flex; align-items: center; gap: 8px; padding: 7px 6px 7px 10px; border-radius: 12px; background: var(--raise); } .np .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }

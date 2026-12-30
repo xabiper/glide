@@ -104,7 +104,7 @@ function closeTab(t, quiet) {
 async function leavePage(t, rustle) {
   const v = t.view; if (!live(t) || !v.classList.contains('on') || over || CALM || S.settings.closeFx === 'Off' || t.errEl) return dropView(t, true);
   const sr = stage.getBoundingClientRect(), r = v.getBoundingClientRect(), box = { x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height }; let x = PX - sr.left, y = PY - sr.top; if (PX === null || x < box.x || y < 0) { x = box.x + box.w * (.35 + Math.random() * .3); y = box.h * (.35 + Math.random() * .25); }
-  v.style.zIndex = 3; const src = await Promise.race([glide.capture(t.wcId, Math.round(Math.min(1500, r.width * 1.4))), new Promise(ok => setTimeout(ok, 900))]); const played = S.settings.closeFx === 'Petals' ? await Petals.leave(src, r, () => rustle && Sound.ui('petals')) : await PageFX.play(S.settings.closeFx, src, box, [x, y]); if (rustle && !played) Sound.ui('close'); dropView(t, !played);
+  v.style.zIndex = 3; v.style.pointerEvents = 'none'; /* it is leaving: a click is for the page that comes after it */ const src = await Promise.race([glide.capture(t.wcId, Math.round(Math.min(1500, r.width * 1.4))), new Promise(ok => setTimeout(ok, 900))]); const played = S.settings.closeFx === 'Petals' ? await Petals.leave(src, r, () => rustle && Sound.ui('petals')) : await PageFX.play(S.settings.closeFx, src, box, [x, y]); if (rustle && !played) Sound.ui('close'); dropView(t, !played);
 }
 function reopen() { const c = closed.pop(); if (!c) return toast('Nothing to reopen', { ic: 'undo-2', ms: 1400 }); const sp = space(c.space) ? c.space : S.cur; if (sp !== S.cur) goSpace(sp); const t = openTab(c.url, { how: 'foreground' }); t.title ||= c.title; t.icon ||= c.icon; paintTab(t); }
 
@@ -158,7 +158,7 @@ function ensureView(t, cls = '') {
 function dropView(t, fade) {
   const v = t.view; if (!v) return; if (v === Music.pane) { t.view = null; v.classList.remove('on', 'focus2'); return paintPlaying(); } Glass.drop(t);
   Smooth.left(t); t.ch = null; t.wv = t.view = t.nap = null; t.wcId = null; t.ready = t.loading = t.playing = false; t.errEl = null; paintPlaying();
-  if (fade && v.classList.contains('on')) { v.style.zIndex = 2; anim(v, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], 200, 'ease-out').onfinish = () => v.remove(); } else v.remove();
+  if (fade && v.classList.contains('on')) { v.style.zIndex = 2; v.style.pointerEvents = 'none'; anim(v, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], 200, 'ease-out').onfinish = () => v.remove(); } else v.remove();
 }
 function navigate(t, url) {
   if (!t) { t = openTab(url); t.born = true; paintBar(); return t; }
@@ -373,12 +373,13 @@ async function shoot(t) { if (!live(t) || t.errEl || document.hidden) return; co
 
 /* collapse, reveal, resize */
 function toggleSide(v = !S.collapsed) {
-  S.collapsed = v; document.body.classList.remove('reveal'); const w = S.sideW - 8;
+  S.collapsed = v; document.body.classList.remove('reveal', 'settled'); const w = S.sideW - 8;
   if (v) { document.body.classList.add('collapsed'); anim(stage, [{ transform: `translateX(${w}px)` }, { transform: 'none' }], 500); anim(side, [{ transform: 'translateX(0)', background: 'transparent', boxShadow: 'none' }, { transform: 'translateX(-105%)', background: 'transparent', boxShadow: 'none' }], 420); }
   else { document.body.classList.remove('collapsed'); stage.style.left = '8px'; anim(side, [{ transform: 'translateX(-100%)' }, { transform: 'none' }], 500); anim(stage, [{ transform: 'none' }, { transform: `translateX(${w}px)` }], 500, SOFT, { fill: 'forwards' }).onfinish = e => { stage.style.left = ''; e.target.cancel(); }; }
   $('#b-side').dataset.tip = v ? 'Keep sidebar open  ⌘\\' : 'Hide sidebar  ⌘\\'; glide.trafficLights(!v); layout(); S.spaces.forEach(paintHl); save();
 }
-const reveal = v => { if (!S.collapsed || document.body.classList.contains('reveal') === v) return; document.body.classList.toggle('reveal', v); glide.trafficLights(v); };
+const reveal = v => { if (!S.collapsed || document.body.classList.contains('reveal') === v) return; document.body.classList.toggle('reveal', v); document.body.classList.remove('settled'); glide.trafficLights(v); };
+side.addEventListener('transitionend', e => { if (e.target === side && document.body.classList.contains('reveal')) document.body.classList.add('settled'); });
 $('#edge').addEventListener('pointerenter', () => reveal(true));
 side.addEventListener('pointerleave', e => { if (e.clientX > 4) setTimeout(() => { if (!side.matches(':hover') && $('#pop').hidden && !document.body.classList.contains('dragging')) reveal(false); }, 220); });
 $('#grip').addEventListener('pointerdown', e => drag(e, ev => { S.sideW = clamp(ev.clientX, 208, 380); document.documentElement.style.setProperty('--sw', S.sideW + 'px'); S.spaces.forEach(paintHl); }, save));

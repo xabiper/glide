@@ -148,15 +148,17 @@ WORLDS.names = ['rain', 'sky', 'ink', 'currents'];
 
 /* Runs whichever world the current space uses; sleeps when the page is hidden or another app is in front. */
 const World = (() => {
-  const host = $('#start'), flow = $('#flow'); let name = '', w = null, cv = null, on = false, raf = 0, last = 0, t = 40, W = 0, H = 0, hue = 220, touched = 0, slow = 0, pace = 16;
+  const host = $('#start'), flow = $('#flow'); let name = '', w = null, cv = null, on = false, raf = 0, last = 0, t = 40, W = 0, H = 0, hue = 220, touched = 0, slow = 0, pace = 16, nap = '', doze = 0;
   const awake = () => on && !document.hidden && inFront();
   const colours = () => { const e = h('span', { style: { color: 'var(--page)', transition: 'none' } }); document.body.append(e); const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); c.fillStyle = getComputedStyle(e).color; c.fillRect(0, 0, 1, 1); e.remove(); return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v / 255); };
   function size() { const r = host.getBoundingClientRect(); if (!r.width || !w) return; W = r.width; H = r.height; w.size(W, H, Math.min(devicePixelRatio, 1.5)); }
   function tone() { const d = w ? w.tone() : ''; host.classList.toggle('t-dark', d === 'dark'); host.classList.toggle('t-light', d === 'light'); }
   function frame(now) { raf = 0; if (!w || !awake()) return; raf = requestAnimationFrame(frame); if (now - touched > 8000 && now - last < 30) return; const gap = Math.min(300, now - last); pace += (gap - pace) * .06; slow = pace > 65 ? slow + gap : 0; if (slow > 2500 && (!glide.test || api.strict)) { slow = 0; api.tooSlow = true; set('currents'); toast('This computer is a bit slow for that theme, so Glide picked a lighter one', { ic: 'palette', ms: 6000, key: 'world' }); return; } const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; t += dt; w.frame(t, dt); }
+  // Nobody has seen the start page for a while: its pictures leave the graphics chip, and are back with the next new tab
+  const rest = () => { if (on || !w) return; nap = w.tone() || 'none'; const a = cv, b = w; cv = w = null; a.remove(); b.end(); };
   const kick = () => { if (w && !raf && awake()) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   function set(n) {
-    if (!WORLDS[n] || api.tooSlow) n = 'currents'; if (n === name) return; name = n; const old = cv, ow = w; w = cv = null;
+    if (!WORLDS[n] || api.tooSlow) n = 'currents'; if (n === name && !nap) return; nap = ''; name = n; const old = cv, ow = w; w = cv = null;
     if (WORLDS[n].make) { try { cv = h('canvas.world'); w = WORLDS[n].make(cv); flow.after(cv); size(); api.tint(); if (W) for (let i = 0; i < (n === 'ink' ? 40 : 2); i++) w.frame(t += .016, .016); anim(cv, [{ opacity: 0 }, { opacity: 1 }], 700, 'ease'); } catch (e) { console.error('world', n, e.message); cv?.remove(); w = cv = null; } }
     host.classList.toggle('gl', !!w); host.dataset.world = name; tone(); Flow.run(on && !w); if (old) anim(old, [{ opacity: 1 }, { opacity: 0 }], 700, 'ease').onfinish = () => { old.remove(); ow.end(); }; touched = performance.now(); kick();
   }
@@ -165,7 +167,7 @@ const World = (() => {
   host.addEventListener('pointermove', e => { touched = performance.now(); if (!w || CALM) return; const [x, y] = at(e); w.move(x, y, lx ? x - lx[0] : 0, lx ? y - lx[1] : 0); lx = [x, y]; }); host.addEventListener('pointerleave', () => { lx = null; w?.leave(); });
   host.addEventListener('pointerdown', e => { if (w && !e.target.closest('button,input,.omni')) w.tap(...at(e)); });
   const api = {
-    set, where: (u, v) => w?.where?.(u, v), about: () => w?.about?.(), calm: () => w?.calm?.(), skip: s => w?.skip?.(s), get name() { return name; }, run(v) { on = v; if (v && w) { size(); tone(); } Flow.run(v && !w); kick(); }, tone: () => w ? w.tone() : '', page: colours, tint() { hue = +getComputedStyle(document.documentElement).getPropertyValue('--h') || 220; if (w) { w.hue(hue, matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE, colours()); tone(); } Flow.tint(); if (typeof Glass !== 'undefined') Glass.push(); }, burst() { touched = performance.now(); if (w) w.tap(W * .74, H * .55); else Flow.burst(); },
+    set, where: (u, v) => w?.where?.(u, v), about: () => w?.about?.(), calm: () => w?.calm?.(), skip: s => w?.skip?.(s), get name() { return name; }, run(v) { on = v; clearTimeout(doze); if (v && nap) set(name); else if (!v) doze = setTimeout(rest, glide.test ? api.doze || 9e4 : 9e4); if (v && w) { size(); tone(); } Flow.run(v && !w); kick(); }, get resting() { return !!nap; }, tone: () => w ? w.tone() : nap && nap !== 'none' ? nap : '', page: colours, tint() { hue = +getComputedStyle(document.documentElement).getPropertyValue('--h') || 220; if (w) { w.hue(hue, matchMedia('(prefers-color-scheme: dark)').matches || PRIVATE, colours()); tone(); } Flow.tint(); if (typeof Glass !== 'undefined') Glass.push(); }, burst() { touched = performance.now(); if (w) w.tap(W * .74, H * .55); else Flow.burst(); },
   };
   return api;
 })();

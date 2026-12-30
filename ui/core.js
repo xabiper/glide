@@ -22,6 +22,18 @@ function h(tag, props = {}, ...kids) {
 for (const el of $$('[data-i]')) { const svg = icon(el.dataset.i).firstChild; el.prepend(svg); }
 const setIcon = (el, name) => { if (el.dataset.i === name) return; el.dataset.i = name; el.querySelector('svg').replaceWith(icon(name).firstChild); };
 
+// Every click counts. A button can be drawn again between pressing and letting go (a page got its icon, a song went on), or slide a few pixels because something above it moved. The browser then drops the click. This gives it to the button that was pressed, or to the one that took its place.
+(() => {
+  const KIND = 'button,a[href],[role=button],[role=switch],summary'; let p = null; const at = t => t?.closest?.(KIND), sign = e => [e.tagName, e.id, e.classList[0], e.getAttribute('aria-label') || e.dataset.tip || e.textContent.slice(0, 80)].join('|');
+  addEventListener('pointerdown', e => { const el = e.isTrusted && !e.button && at(e.target); p = el ? { el, sign: sign(el), x: e.clientX, y: e.clientY, t: e.timeStamp } : null; }, true);
+  addEventListener('click', e => { if (p && e.isTrusted) p.done = p.done || p.el.contains(e.target) || at(e.target) && sign(at(e.target)) === p.sign; }, true);
+  addEventListener('pointercancel', () => { p = null; }, true);
+  addEventListener('pointerup', e => {
+    const q = p; if (!q || !e.isTrusted || e.button || Math.hypot(e.clientX - q.x, e.clientY - q.y) > 9 || e.timeStamp - q.t > 1500) return;
+    setTimeout(() => { if (q.done) return; q.done = true; const el = q.el.isConnected ? q.el : document.elementsFromPoint(q.x, q.y).map(at).find(x => x && sign(x) === q.sign); if (el && !el.disabled && el.getClientRects().length) el.click(); });
+  }, true);
+})();
+
 // Real spring curves, sampled into CSS linear() easings.
 function spring(stiff, damp, n = 48) {
   let x = 0, v = 0, t = 0; const pts = [], dt = 1 / 240;
@@ -135,7 +147,7 @@ class Omni {
 const Flow = (() => {
   const cv = $('#flow'), cx = cv.getContext('2d'); let W = 0, H = 0, raf = 0, on = false, last = 0, awake = 0, col = '#888';
   const p = { x: -999, y: -999, vx: 0, vy: 0, tx: -999, ty: -999, e: 0 }, waves = [];
-  function size() { const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio, 2); if (!r.width) return; W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); cx.lineCap = 'round'; }
+  function size() { if (!on) return; const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio, 2); if (!r.width) return; W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); cx.lineCap = 'round'; }
   function frame(t) {
     raf = 0; if (!on || document.hidden) return;
     raf = requestAnimationFrame(frame);
@@ -169,7 +181,7 @@ const Flow = (() => {
   const kick = () => { if (on && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
   document.addEventListener('visibilitychange', kick);
   return {
-    run(v) { on = v; if (v) { this.tint(); size(); kick(); } },
+    run(v) { on = v; if (v) { this.tint(); size(); kick(); } else if (W) { W = 0; cv.width = cv.height = 0; } },
     tint() { const e = h('span', { style: { color: 'var(--accent)' } }); document.body.append(e); col = getComputedStyle(e).color; e.remove(); if (CALM && on) requestAnimationFrame(draw); },
     burst() { waves.push({ x: W * .75, y: H * .5, t: performance.now() }); awake = performance.now() + 2200; },
   };

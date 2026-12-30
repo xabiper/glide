@@ -309,7 +309,7 @@ function createWindow({ isPrivate = false, url = '' } = {}) {
   const test = !!process.env.GLIDE_TEST && !process.env.GLIDE_WINDOW;
   const win = new BrowserWindow({
     width: b.width, height: b.height, ...(isPrivate && !over || test ? {} : { x: b.x, y: b.y }), minWidth: 720, minHeight: 480,
-    title: isPrivate ? 'Incognito' : 'Glide', show: false,
+    title: isPrivate ? 'Incognito' : 'Glide', show: false, acceptFirstMouse: true, // a click counts right away, also when another app was in front
     ...(MAC && isPrivate ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, backgroundColor: '#17151c' } : MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 17, y: 18 }, vibrancy: 'under-window', visualEffectState: 'followWindow', backgroundColor: '#00000000' }
       : { titleBarStyle: 'hidden', backgroundColor: isPrivate ? '#17151c' : nativeTheme.shouldUseDarkColors ? '#1b2a36' : '#e4edf5' }), // Windows: our own buttons in the sidebar
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, disableHtmlFullscreenWindowResize: true, webviewTag: true, spellcheck: false, additionalArguments: [`--glide-partition=${partition}`, `--glide-private=${isPrivate ? 1 : 0}`, `--glide-test=${process.env.GLIDE_TEST ? 1 : 0}`] },
@@ -372,7 +372,7 @@ const handle = (name, fn) => ipcMain.handle(name, (e, ...a) => {
 const pageOf = (s, id) => { const wc = Number.isInteger(id) && id === (id | 0) ? webContents.fromId(id) : null; return wc && guests.get(id) === s.win.webContents.id ? wc : null; }, guestOf = (s, id) => { const wc = pageOf(s, id); if (wc) smooth.wake(wc); return wc; }; // a page that was paused goes on as soon as Glide or the assistant needs it
 
 // Pictures and sounds that come with Glide. The window can't fetch files itself, so it asks for them by name.
-handle('media', (_s, n) => /^[a-z0-9-]+\.(jpg|webp|wav|flac|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
+handle('media', (_s, n) => /^(rose\/)?[a-z0-9-]+\.(jpg|webp|wav|flac|json)$/.test(n) ? fs.promises.readFile(path.join(__dirname, '../ui/media', n)) : null);
 handle('load', s => {
   const urls = s.isPrivate ? s.urls.splice(0) : pendingUrls.splice(0), { name: _n, ...prefs } = (s.isPrivate && readJSON('state.json', null)?.settings) || {}; // incognito follows your settings, but knows nothing else
   return { state: s.isPrivate ? null : readJSON('state.json', null), prefs, history: s.isPrivate ? [] : readJSON('history.json', []), user: os.userInfo().username, urls, version: app.getVersion(), chrome: process.versions.chrome };
@@ -613,6 +613,9 @@ app.whenReady().then(async () => {
   update.start(m => { for (const s of shells.values()) if (!s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'update', ...m }); });
   if (process.env.GLIDE_TEST && !app.isPackaged) require(process.env.GLIDE_TEST)({ app, shells, guests, webContents, createWindow });
 });
+// Reading the ad-block lists leaves about 90 MB of scraps behind, and this process rarely has a reason to sweep by itself. So it is swept once after starting, and later when a lot has piled up and nobody is busy.
+{ let sweep = null, low = 0; const heap = () => process.memoryUsage().heapUsed / 1e6, tidy = () => { try { if (!sweep) { require('v8').setFlagsFromString('--expose_gc'); sweep = require('vm').runInNewContext('gc'); } sweep(); low = heap(); } catch { /* then it goes the usual way */ } };
+  app.whenReady().then(() => { setTimeout(tidy, 15000); setInterval(() => { if (heap() > low + 45 && powerMonitor.getSystemIdleTime() > 2) tidy(); }, 60000); }); }
 app.on('activate', () => { if (![...shells.values()].some(s => !s.isPrivate)) createWindow(); });
 // On a Mac Glide stays in the Dock with no windows, unless an update is waiting: then closing it is the moment to install.
 const downloading = () => [...downloads.values()].some(d => d.item);

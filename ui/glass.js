@@ -13,9 +13,9 @@ const Glass = (() => {
   }
   function size(b) { const r = b.el.getBoundingClientRect(); if (!b.w || r.width < 20 || r.width === b.W && r.height === b.H) return; b.W = r.width; b.H = r.height; b.w.size(b.W, b.H, .55); b.due = performance.now() + 2500; b.seen = 0; kick(); } // it gets blurred anyway, so half the detail is plenty
   function retire(b) { b.w?.end?.(); b.cv?.remove(); b.w = b.cv = null; b.name = ''; }
-  // Only pages you can see get drawn, plus the two you just came from: a computer can keep about sixteen of these pictures, and wipes the oldest after that
+  // Only pages you can see get drawn, plus the one you just came from: a computer can keep about sixteen of these pictures, and wipes the oldest after that
   const shows = b => !!b.t.view?.classList.contains('on');
-  function show() { const at = performance.now(), idle = []; for (const t of visible()) if (t?.wv && !B.has(t)) nudge(t); for (const b of B.values()) if (shows(b)) { b.left = at; dress(b); b.due = Math.max(b.due || 0, at + 400); } else if (b.w) idle.push(b); idle.sort((x, y) => (y.left || 0) - (x.left || 0)).slice(2).forEach(retire); if (B.size) kick(); }
+  function show() { const at = performance.now(), idle = []; for (const t of visible()) if (t?.wv && !B.has(t)) nudge(t); for (const b of B.values()) if (shows(b)) { b.left = at; dress(b); b.due = Math.max(b.due || 0, at + 400); } else if (b.w) idle.push(b); idle.sort((x, y) => (y.left || 0) - (x.left || 0)).slice(1).forEach(retire); if (B.size) kick(); }
   function draw(b, dt) { b.w.frame(b.at += dt, dt); if (!b.lit) { b.lit = true; b.cv.style.opacity = 1; } }
   function dress(b) { // the theme of the space the page is in
     if (!shows(b)) return; let n = worldOf(space(b.t.space) || space()); if (!WORLDS[n]?.make || World.tooSlow) n = 'currents'; if (n === b.name) return; b.name = n; b.w?.end?.(); b.cv?.remove(); b.w = b.cv = null; b.el.classList.toggle('plain', n === 'currents');
