@@ -22,6 +22,8 @@ jobs:
       - run: node test/dot-ears.js
       - run: node test/pick.js
       - run: node test/vault-unit.js
+      - run: node test/merge.js
+      - run: node test/sync-unit.js
       - run: node build/make-listen.mjs
       - run: node build/make-dot.mjs
       - name: A talking file for the notes tests
@@ -64,7 +66,7 @@ jobs:
             LIMIT=200 node test/all.mjs cheats7 cheats8 cheats9 || ok=1
             node test/all.mjs docs docs2 office || ok=1 ;;
           media)
-            node test/all.mjs vault || ok=1
+            node test/all.mjs vault account || ok=1
             node test/all.mjs sounds focus timers snip playing || ok=1
             node test/all.mjs dot dotmodes dottalk dotears dotvoice dotlooks || ok=1
             LIMIT=280 node test/all.mjs dotwin || ok=1

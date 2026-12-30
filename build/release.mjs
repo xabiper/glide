@@ -18,6 +18,8 @@ if (publish) {
   if (git('ls-remote', '--tags', 'origin', tag)) throw new Error(`${tag} already exists, raise the version in package.json`);
 }
 const files = {}, add = (target, name) => { const b = fs.readFileSync(path.join(ship, name)); files[target] = { name, size: b.length, sha512: crypto.createHash('sha512').update(b).digest('hex') }; };
+// How Google knows this app, for signing in to a Glide account. It isn't secret in an app people can open, but it doesn't belong in the repository either. Without it that page stays hidden.
+const google = path.join(os.homedir(), 'Library/Application Support/Glide Signing/google.json'); if (fs.existsSync(google)) { const { id, secret } = JSON.parse(fs.readFileSync(google)); fs.writeFileSync(path.join(root, 'src/google.json'), JSON.stringify({ id, secret })); } else console.log('No google.json: Glide accounts stay hidden in this build.');
 await import('./make-listen.mjs'); process.env.GLIDE_LISTEN = 'done'; // once, before both builds copy it
 const mac = async () => { const o = path.join(out, 'mac'); await sh('node', ['build/pack.mjs', o]); await sh('ditto', ['-c', '-k', '--keepParent', path.join(o, 'Glide-darwin-arm64/Glide.app'), path.join(ship, 'Glide-Mac.zip')]); add('darwin-arm64', 'Glide-Mac.zip');
   // The Mac installer: open it and drag Glide onto Applications. Updates keep using the zip.

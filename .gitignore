@@ -22,3 +22,4 @@ sound-board*
 native/out/
 native/win/obj/
 native/win/bin/
+src/google.json

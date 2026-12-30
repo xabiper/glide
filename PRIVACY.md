@@ -1,10 +1,12 @@
 # Privacy
 
-Glide has no accounts, no ads and no tracking. The people who make Glide don't receive anything from your copy of it: there is no Glide server.
+Glide has no ads and no tracking, and you don't need an account. The people who make Glide don't receive anything from your copy of it: there is no Glide server.
 
 ## What stays on your computer
 
 Your tabs, spaces, bookmarks, history, settings, notes, assistant chats and cookies are kept on your computer. Pictures and files the assistant makes are kept with its chats, and go when you delete the chat. Glide also keeps the address, name and picture of the Google accounts you sign in to, so it can list them.
+
+**If you sign in to a Glide account**, what you chose to sync (music, bookmarks, look and settings, notes, and history if you switch it on) is also kept in one file in *your own* Google Drive, in the hidden folder Google gives each app. Glide can see that folder and nothing else in your Drive. We never receive it. Passwords, open tabs, cookies, assistant chats and incognito are never in it. *Erase from Google* in *Settings > Account* deletes the file; you can also remove Glide at [myaccount.google.com/connections](https://myaccount.google.com/connections).
 
 Passwords are only saved if you say yes when Glide asks, or add them yourself. They are encrypted, together with their usernames and websites, in a file on your computer. They are never sent anywhere except to the website you fill them in on, and the assistant can't read them. While you sign in, what you typed is kept in memory for up to 90 seconds so Glide can ask to save it, and up to 10 minutes while that question is open. The websites you choose "Never here" for are kept as scrambled codes.
 
@@ -23,6 +25,7 @@ Incognito windows don't save history, and their cookies are removed when you clo
 | You open a new tab | Requests for the small icons of your bookmarks and your Google picture | The websites they belong to | Remove the bookmark or account |
 | A video or song plays in another tab | A request for its cover picture | The website it comes from | |
 | You open or search in Music | What you search for, and requests for the charts, albums, covers and 30 second previews | Apple (its public music catalogue) and Audius | Only happens if you use Music |
+| You sign in to a Glide account, and when something you sync changes | Your name, address and picture come from Google; the synced file goes to your Drive | Google | Sign out in *Settings > Account* |
 | You play a song in Music, or it is next in line | The song and artist, to find it on YouTube Music's search page, and what YouTube Music's page sends when a song plays, as in any browser. Music has its own cookies, so YouTube doesn't see who you are signed in as in your tabs. Only if you sign Music in to YouTube yourself (for Premium) does that account see what you play there; finding songs stays signed out. When your songs are over, Glide also asks YouTube Music, signed out, which songs are like the ones you just played (you can switch that off in the queue). Songs from Audius are played straight from Audius | YouTube (Google) or Audius | Only happens if you use Music |
 | Glide starts, then every 30 minutes | A request for the newest version number, and the download if there is one | GitHub | |
 | Glide starts, if its lists are over 3 days old | A request for the ad-block lists | GitHub | |

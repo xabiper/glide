@@ -6,7 +6,12 @@ module.exports = async ({ js, cmd, shot, ok, wait, shells }) => {
     if (u.hostname === 'accounts.google.com') { if (u.pathname === '/AddSession') return html('<h1>Welcome</h1><div data-profile-identifier>new.kid@example.org</div>'); return html('<h1>Chooser</h1>'); }
     if (u.hostname === 'www.google.com' || u.hostname === 'mail.google.com') return html(`<a href="https://accounts.google.com/SignOutOptions?x=1" aria-label="Google Account: Sam Lee&#10;(sam@example.com)">S</a>`); if (u.hostname === 'www.youtube.com') return html('<h1>videos</h1>'); return new Response('', { status: 404 }); });
   const until = async c => { for (let i = 0; i < 80; i++) { if (await js(c)) return true; await wait(150); } return false; }, there = h => until(`target()?.wv && target().ready && target().url.includes('${h}') && !target().loading`);
-  await js('(S.settings.intro=false)'); await wait(2300); await shot('none'); ok('offers to add one', await js(`$('#accts').textContent.includes('Google account')`));
+  await js('(S.settings.intro=false)'); await wait(2300);
+  // a copy of Glide that isn't registered at Google has no Glide accounts, and must look and work as it did before them (account.js tests the other kind)
+  const { Sync } = require('../src/sync'), was = Sync.prototype.state; Sync.prototype.state = function () { return { ...was.call(this), ready: false }; }; await js(`Sync.begin().then(() => (Accounts.paint(), 1))`);
+  ok('no Glide account without its registration', await js(`!Sync.ready && !commands().some(c => /Glide account|Sync now/.test(c[0])) && Sync.tool({ do: 'status' }).then(r => !!r.error)`));
+  await js(`(prefs(), 1)`); await wait(600); ok('and no page for it', await js(`!$$('#prefs button').some(b => b.textContent.trim() === 'Account') && $$('#prefs button').some(b => b.textContent.trim() === 'Dot')`)); await js(`($('#prefs').click(), 1)`); await wait(400);
+  await shot('none'); ok('offers to add one', await js(`$('#accts').textContent.includes('Google account')`));
   await js(`navigate(null,'https://www.google.com/')`); ok('notices who is signed in', await until(`S.accounts.length===1 && S.accounts[0].email==='sam@example.com' && S.accounts[0].name==='Sam Lee' && [...$$('#toasts button')].some(b=>/save/.test(b.textContent))`));
   // a new sign-in that ends on YouTube, which never shows the address
   await js(`Accounts.add()`); await there('accounts.google'); await wait(1300); await js(`navigate(active(),'https://www.youtube.com/')`); await there('youtube'); await wait(900); ok('giving up halfway saves nothing', await js(`S.accounts.length===1`));

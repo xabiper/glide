@@ -105,6 +105,12 @@ When your album or song is over, Music goes on with similar songs. It picks them
 
 If a song can't be played in full, Music says so and offers the 30 second preview.
 
+## Your Glide account
+
+Sign in with Google in *Settings > Account*, and your liked songs, albums, bookmarks, start page, themes, spaces, settings and notes are the same on every computer. You choose which parts. If you change things on two computers at once, both changes are kept.
+
+There is no Glide server. Everything is in one file in a private folder in your own Google Drive, which only Glide can open for you. Passwords, open tabs and incognito are never part of it. The code is in [src/sync.js](src/sync.js) and [ui/merge.js](ui/merge.js).
+
 ## Google accounts
 
 Glide lists the Google accounts you sign in to on the new tab page, so you can open Gmail, YouTube, Drive or Classroom as the right one. Only the address, name and picture are kept, on your computer. Your Google password is only saved if you say yes when Glide asks. Sites that offer Google's own "Continue as …" pop-up can show it, so you can pick an account you're already signed in to instead of typing your email.

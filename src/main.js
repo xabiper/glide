@@ -476,6 +476,17 @@ handle('deviceSettings', (_s, kind) => { const cam = kind === 'camera'; if (proc
 ipcMain.on('may', (e, name) => { let v; try { if (guests.has(e.sender.id) && e.senderFrame === e.sender.mainFrame) v = said(new URL(e.senderFrame.url).origin, name === 'camera' ? 'media:video' : 'media:audio', e.sender.id, !!shellFor(e.sender.id)?.isPrivate); } catch { /* it just left */ } e.returnValue = v === undefined ? 'prompt' : v ? 'granted' : 'denied'; });
 handle('devtools', (s, id) => { const wc = guestOf(s, id); if (wc) wc.isDevToolsOpened() ? wc.closeDevTools() : wc.openDevTools({ mode: 'detach' }); });
 handle('print', (s, id) => guestOf(s, id)?.print());
+/* ---------- your Glide account (see sync.js) ---------- */
+const { Sync, HOSTS: SYNC } = require('./sync'), sync = new Sync({ folder: app.getPath('userData'), safe: safeStorage, app: process.env.GLIDE_TEST && !app.isPackaged ? { id: 'glide-id', secret: 'not-a-secret' } : (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'google.json'), 'utf8')); } catch { return null; } })(), open: u => SYNC.open ? SYNC.open(u) : shell.openExternal(u), tell: st => { for (const s of shells.values()) if (!s.isPrivate && !s.win.isDestroyed()) s.win.webContents.send('ev', { type: 'sync', st }); } });
+handle('sync', async (s, what, a = {}) => {
+  if (s.isPrivate) return null; const say = p => p.catch(e => { if (!e.kind) console.log('sync', e.message); return { error: e.kind || 'google' }; });
+  switch (what) {
+    case 'state': return sync.state(); case 'signIn': return say(sync.signIn().then(r => { if (!s.win.isDestroyed()) { s.win.show(); s.win.focus(); } return r; })); case 'cancel': return sync.cancel(); case 'signOut': return say(sync.signOut()); case 'erase': return say(sync.erase());
+    case 'use': return sync.use(String(a.part), a.on); case 'done': return sync.done(a);
+    case 'sync': { if (!sync.me.at) { const to = F('before-account'); try { fs.mkdirSync(to, { recursive: true }); for (const n of ['state.json', 'music.json', 'history.json', 'assistant/notes.json']) if (fs.existsSync(F(n))) fs.copyFileSync(F(n), path.join(to, path.basename(n))); } catch (e) { console.log('sync', e.message); return { error: 'google' }; } } return sync.sync(a); } // the first time two sets of things come together: a copy of how it was stays here
+  }
+});
+
 /* ---------- passwords (see vault.js) ---------- */
 const TESTING = process.env.GLIDE_TEST && !app.isPackaged, vault = new Vault({ file: F('vault.json'), safe: safeStorage });
 Object.defineProperty(vault, 'touch', TESTING ? { value: null, writable: true } : { get: () => MAC && systemPreferences.canPromptTouchID() ? () => systemPreferences.promptTouchID('open your passwords') : null });
